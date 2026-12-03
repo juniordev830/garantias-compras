@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { pathToFileURL } from 'node:url';
 import { addPurchase, updatePurchase, listWarranties, removePurchase, summarizeWarranties } from './catalog.js';
 import { loadCatalog, saveCatalog } from './storage.js';
 import { exportWarrantiesCsv } from './export.js';
@@ -127,7 +128,7 @@ export async function run(args) {
   }
 }
 
-if (process.argv[1] && import.meta.url === new URL('file://' + process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   run(process.argv.slice(2)).catch((error) => {
     console.error('Erro: ' + error.message);
     process.exitCode = 1;

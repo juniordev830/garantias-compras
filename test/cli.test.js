@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = process.cwd();
@@ -58,6 +58,25 @@ test('CLI rejects invalid arguments without writing a catalog', () => {
     assert.match(invalid.stderr, /data de calendário/);
     assert.notEqual(runCli(file, ['expiring', 'not-a-number']).status, 0);
     assert.notEqual(runCli(file, ['not-a-command']).status, 0);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('CLI runs when the project path contains spaces and a hash', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-cli-'));
+  try {
+    const project = join(folder, 'compras #1');
+    mkdirSync(project);
+    cpSync(join(root, 'package.json'), join(project, 'package.json'));
+    cpSync(join(root, 'src'), join(project, 'src'), { recursive: true });
+    const result = spawnSync(process.execPath, [join('src', 'cli.js'), 'help'], {
+      cwd: project,
+      encoding: 'utf8',
+      timeout: 10_000,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Garantias e Compras/);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
