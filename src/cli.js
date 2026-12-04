@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { pathToFileURL } from 'node:url';
 import { addPurchase, updatePurchase, listWarranties, removePurchase, summarizeWarranties } from './catalog.js';
-import { loadCatalog, saveCatalog } from './storage.js';
+import { loadCatalog, updateCatalog } from './storage.js';
 import { exportWarrantiesCsv } from './export.js';
 
 const HELP = [
@@ -53,17 +53,15 @@ export async function run(args) {
     return;
   }
 
-  const catalog = await loadCatalog();
   switch (command) {
     case 'add': {
       if (rest.length < 6 || rest.length > 7) throw new RangeError('uso: add ' + HELP.split('\n')[1]);
       const [id, product, seller, purchaseDate, days, priceCents, receiptNote = ''] = rest;
-      const next = addPurchase(catalog, {
+      await updateCatalog((catalog) => addPurchase(catalog, {
         id, product, seller, purchaseDate, receiptNote,
         warrantyDays: parseInteger(days, 'dias'),
         priceCents: parseInteger(priceCents, 'preço'),
-      });
-      await saveCatalog(next);
+      }));
       console.log('Compra cadastrada: ' + id);
       return;
     }
@@ -80,20 +78,19 @@ export async function run(args) {
       const value = field === 'warrantyDays' || field === 'priceCents'
         ? parseInteger(rawValue, field)
         : rawValue;
-      const next = updatePurchase(catalog, id, { [field]: value });
-      await saveCatalog(next);
+      await updateCatalog((catalog) => updatePurchase(catalog, id, { [field]: value }));
       console.log('Compra atualizada: ' + id + ' (' + field + ')');
       return;
     }
     case 'remove': {
       if (rest.length !== 1) throw new RangeError('uso: remove ID');
-      await saveCatalog(removePurchase(catalog, rest[0]));
+      await updateCatalog((catalog) => removePurchase(catalog, rest[0]));
       console.log('Compra removida: ' + rest[0]);
       return;
     }
     case 'list': {
       if (rest.length > 2) throw new RangeError('uso: list [status] [busca]');
-      display(listWarranties(catalog, {
+      display(listWarranties(await loadCatalog(), {
         status: rest[0] || 'all',
         query: rest[1] || '',
       }));
@@ -101,7 +98,7 @@ export async function run(args) {
     }
     case 'expiring': {
       if (rest.length > 1) throw new RangeError('uso: expiring [dias]');
-      display(listWarranties(catalog, {
+      display(listWarranties(await loadCatalog(), {
         status: 'expiring',
         withinDays: rest[0] ? parseInteger(rest[0], 'dias') : 30,
       }));
@@ -109,12 +106,12 @@ export async function run(args) {
     }
     case 'export-csv': {
       if (rest.length) throw new RangeError('uso: export-csv');
-      process.stdout.write(exportWarrantiesCsv(catalog));
+      process.stdout.write(exportWarrantiesCsv(await loadCatalog()));
       return;
     }
     case 'summary': {
       if (rest.length) throw new RangeError('uso: summary');
-      const summary = summarizeWarranties(catalog);
+      const summary = summarizeWarranties(await loadCatalog());
       console.log('Compras: ' + summary.total);
       console.log('Ativas: ' + summary.active);
       console.log('Vencendo: ' + summary.expiring);
