@@ -1,5 +1,5 @@
-import { readFile, writeFile, rename, mkdir, stat, unlink } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { readFile, writeFile, rename, mkdir, stat, unlink, rmdir } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { validateCatalog } from './catalog.js';
@@ -50,4 +50,26 @@ export async function saveCatalog(entries, filename = defaultCatalogPath()) {
     throw error;
   }
   return purchases.length;
+}
+
+// Keep the entire CLI read-modify-write under one filesystem lock.
+export async function updateCatalog(change, filename = defaultCatalogPath()) {
+  const file = resolve(filename);
+  const lock = file + '.lock';
+  await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+  try {
+    await mkdir(lock, { mode: 0o700 });
+  } catch (error) {
+    if (error.code === 'EEXIST') {
+      throw new Error('catálogo em uso; aguarde e execute o comando novamente', { cause: error });
+    }
+    throw error;
+  }
+
+  try {
+    const entries = await loadCatalog(file);
+    await saveCatalog(await change(entries), file);
+  } finally {
+    await rmdir(lock);
+  }
 }
