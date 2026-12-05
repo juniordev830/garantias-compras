@@ -119,9 +119,11 @@ export function getWarranty(item, today = new Date()) {
   };
 }
 
+export const WARRANTY_STATUSES = Object.freeze(['all', 'expired', 'expiring', 'valid']);
+
 export function listWarranties(entries, options = {}) {
   const { today = new Date(), status = 'all', query = '', withinDays = 30 } = options;
-  if (!['all', 'expired', 'expiring', 'valid'].includes(status)) {
+  if (!WARRANTY_STATUSES.includes(status)) {
     throw new RangeError('filtro de status inválido');
   }
   if (typeof query !== 'string' || query.length > 120) {

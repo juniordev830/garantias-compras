@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = process.cwd();
@@ -77,6 +77,43 @@ test('CLI runs when the project path contains spaces and a hash', () => {
     });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /Garantias e Compras/);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+
+test('CLI uses a shared reference date for listing, summaries and CSV', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-reference-'));
+  const file = join(folder, 'storage.json');
+  try {
+    for (const [id, product, days] of [['one', 'Teclado', '30'], ['two', 'Tela', '90']]) {
+      const added = runCli(file, ['add', id, product, 'Loja', '2026-11-01', days, '1200', 'Nota reservada']);
+      assert.equal(added.status, 0, added.stderr);
+    }
+    const before = readFileSync(file);
+    const ref = ['--as-of', '2026-11-25'];
+    const list = runCli(file, ['list', 'expiring', 'teclado', ...ref]);
+    const expiring = runCli(file, ['expiring', ...ref, '7']);
+    const summary = runCli(file, ['summary', ...ref]);
+    const csv = runCli(file, ['export-csv', ...ref, 'expiring', 'teclado']);
+    for (const result of [list, expiring, summary, csv]) assert.equal(result.status, 0, result.stderr);
+    assert.match(list.stdout, /Teclado/);
+    assert.match(expiring.stdout, /Teclado/);
+    assert.doesNotMatch(expiring.stdout, /Tela/);
+    assert.match(summary.stdout, /Vencendo: 1/);
+    assert.match(csv.stdout, /^\uFEFF/);
+    assert.match(csv.stdout, /Teclado/);
+    assert.doesNotMatch(csv.stdout, /Tela|Nota reservada/);
+    assert.equal(csv.stdout.split('\r\n').filter(Boolean).length, 2);
+    assert.match(runCli(file, ['list', 'expired', 'teclado', '--as-of', '2026-12-03']).stdout, /Teclado/);
+    for (const invalid of [['list', '--as-of', '2026-02-30'], ['summary', '--as-of'],
+      ['export-csv', ...ref, ...ref]]) {
+      const result = runCli(file, invalid);
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, '');
+    }
+    assert.deepEqual(readFileSync(file), before);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

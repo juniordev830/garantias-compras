@@ -127,3 +127,20 @@ Os campos `id`, `product` e `seller` devem ser strings; `receiptNote` pode ser o
 Como deve se comportar um vencimento no próprio dia ao calcular dias restantes? O [guia de engenharia reversa](docs/ENGENHARIA_REVERSA.md) reúne o mapa dos módulos e uma pergunta técnica baseada no projeto.
 
 Mantido por [João Junior](https://github.com/juniordev830).
+
+
+## Repetir uma consulta pela data
+
+`list`, `expiring`, `summary` e `export-csv` aceitam
+`--as-of AAAA-MM-DD`. Sem a opção, usam a data UTC atual.
+Você pode aplicar ao CSV os mesmos filtros de status e busca da listagem:
+
+```sh
+node src/cli.js list expiring teclado --as-of 2026-12-01
+node src/cli.js summary --as-of 2026-12-01
+node src/cli.js export-csv expiring teclado --as-of 2026-12-01 > garantias.csv
+```
+
+A consulta usa os cadastros atuais, não restaura o histórico de edições.
+O JSON não é alterado, e o CSV não inclui notas de comprovantes.
+Veja a [especificação](docs/specs/001-data-de-referencia.md).
