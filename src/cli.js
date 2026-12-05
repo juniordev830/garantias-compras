@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 import { pathToFileURL } from 'node:url';
-import { addPurchase, updatePurchase, listWarranties, removePurchase, summarizeWarranties } from './catalog.js';
+import { addPurchase, updatePurchase, listWarranties, removePurchase, summarizeWarranties, parseCalendarDate, WARRANTY_STATUSES } from './catalog.js';
 import { loadCatalog, updateCatalog } from './storage.js';
 import { exportWarrantiesCsv } from './export.js';
 
 const HELP = [
   'Garantias e Compras — uso:',
   '  node src/cli.js add ID PRODUTO VENDEDOR AAAA-MM-DD DIAS PRECO-CENTAVOS [NOTA]',
-  '  node src/cli.js list [all|valid|expiring|expired] [BUSCA]',
+  '  node src/cli.js list [all|valid|expiring|expired] [BUSCA] [--as-of AAAA-MM-DD]',
   '  node src/cli.js edit ID CAMPO VALOR',
-  '  node src/cli.js expiring [DIAS]',
-  '  node src/cli.js summary',
-  '  node src/cli.js export-csv  # CSV no terminal; redirecione para arquivo local',
+  '  node src/cli.js expiring [DIAS] [--as-of AAAA-MM-DD]',
+  '  node src/cli.js summary [--as-of AAAA-MM-DD]',
+  '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD]',
   '  node src/cli.js remove ID',
   '',
   'Os dados são locais. Não cole dados reais ou pessoais em repositórios.',
@@ -24,6 +24,22 @@ function parseInteger(value, label) {
   const parsed = Number(value);
   if (!Number.isSafeInteger(parsed)) throw new RangeError(label + ' fora do limite');
   return parsed;
+}
+
+function readQueryArgs(args) {
+  let today;
+  const positionals = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] !== '--as-of') {
+      positionals.push(args[i]);
+      continue;
+    }
+    if (today !== undefined || i + 1 >= args.length) {
+      throw new RangeError('Use --as-of AAAA-MM-DD uma única vez');
+    }
+    today = parseCalendarDate(args[++i]);
+  }
+  return { positionals, today };
 }
 
 function formatMoney(cents) {
@@ -88,30 +104,33 @@ export async function run(args) {
       console.log('Compra removida: ' + rest[0]);
       return;
     }
-    case 'list': {
-      if (rest.length > 2) throw new RangeError('uso: list [status] [busca]');
-      display(listWarranties(await loadCatalog(), {
-        status: rest[0] || 'all',
-        query: rest[1] || '',
-      }));
+    case 'list':
+    case 'export-csv': {
+      const { positionals, today } = readQueryArgs(rest);
+      if (positionals.length > 2 || (command === 'export-csv' && positionals.length &&
+          !WARRANTY_STATUSES.includes(positionals[0]))) {
+        throw new RangeError('uso: ' + command + ' [status] [busca] [--as-of AAAA-MM-DD]');
+      }
+      const options = { status: positionals[0] || 'all', query: positionals[1] || '', today };
+      const catalog = await loadCatalog();
+      if (command === 'list') display(listWarranties(catalog, options));
+      else process.stdout.write(exportWarrantiesCsv(catalog, options));
       return;
     }
     case 'expiring': {
-      if (rest.length > 1) throw new RangeError('uso: expiring [dias]');
+      const { positionals, today } = readQueryArgs(rest);
+      if (positionals.length > 1) throw new RangeError('uso: expiring [dias] [--as-of AAAA-MM-DD]');
       display(listWarranties(await loadCatalog(), {
         status: 'expiring',
-        withinDays: rest[0] ? parseInteger(rest[0], 'dias') : 30,
+        withinDays: positionals[0] ? parseInteger(positionals[0], 'dias') : 30,
+        today,
       }));
       return;
     }
-    case 'export-csv': {
-      if (rest.length) throw new RangeError('uso: export-csv');
-      process.stdout.write(exportWarrantiesCsv(await loadCatalog()));
-      return;
-    }
     case 'summary': {
-      if (rest.length) throw new RangeError('uso: summary');
-      const summary = summarizeWarranties(await loadCatalog());
+      const { positionals, today } = readQueryArgs(rest);
+      if (positionals.length) throw new RangeError('uso: summary [--as-of AAAA-MM-DD]');
+      const summary = summarizeWarranties(await loadCatalog(), today);
       console.log('Compras: ' + summary.total);
       console.log('Ativas: ' + summary.active);
       console.log('Vencendo: ' + summary.expiring);
