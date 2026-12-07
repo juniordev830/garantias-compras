@@ -41,7 +41,7 @@ node src/cli.js export-csv > garantias.csv
 node src/cli.js remove compra-002
 ```
 
-O valor `15990` representa **R$ 159,90** (centavos), evitando erros de digitação com vírgula e ponto. Datas seguem `AAAA-MM-DD` e prazos são dias corridos, até dez anos (3650 dias).
+O valor `15990` representa **R$ 159,90** (centavos), evitando erros de digitação com vírgula e ponto. Datas seguem `AAAA-MM-DD` e prazos são dias corridos, até dez anos (3650 dias). Um cadastro novo ou uma alteração de data ou prazo não pode produzir um vencimento depois de `9999-12-31`. Registros antigos continuam acessíveis e podem ter o prazo corrigido sem alterar os demais registros.
 
 ## Editar uma compra existente
 
