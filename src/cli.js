@@ -9,7 +9,7 @@ const HELP = [
   '  node src/cli.js add ID PRODUTO VENDEDOR AAAA-MM-DD DIAS PRECO-CENTAVOS [NOTA]',
   '  node src/cli.js list [all|valid|expiring|expired] [BUSCA] [--as-of AAAA-MM-DD]',
   '  node src/cli.js edit ID CAMPO VALOR',
-  '  node src/cli.js expiring [DIAS] [--as-of AAAA-MM-DD]',
+  '  node src/cli.js expiring [DIAS] [--as-of AAAA-MM-DD] [--by-day]',
   '  node src/cli.js summary [--as-of AAAA-MM-DD]',
   '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD]',
   '  node src/cli.js remove ID',
@@ -26,10 +26,16 @@ function parseInteger(value, label) {
   return parsed;
 }
 
-function readQueryArgs(args) {
+function readQueryArgs(args, { allowByDay = false } = {}) {
   let today;
+  let byDay = false;
   const positionals = [];
   for (let i = 0; i < args.length; i++) {
+    if (allowByDay && args[i] === '--by-day') {
+      if (byDay) throw new RangeError('Use --by-day uma única vez');
+      byDay = true;
+      continue;
+    }
     if (args[i] !== '--as-of') {
       positionals.push(args[i]);
       continue;
@@ -39,7 +45,7 @@ function readQueryArgs(args) {
     }
     today = parseCalendarDate(args[++i]);
   }
-  return { positionals, today };
+  return { positionals, today, byDay };
 }
 
 function formatMoney(cents) {
@@ -59,6 +65,17 @@ function display(items) {
         'status=' + entry.status,
         'R$=' + formatMoney(entry.priceCents)].join(' | '),
     );
+  }
+}
+
+function displayExpirationsByDay(items) {
+  if (!items.length) return display(items);
+  const counts = new Map();
+  for (const { expiresAt } of items) {
+    counts.set(expiresAt, (counts.get(expiresAt) ?? 0) + 1);
+  }
+  for (const [date, count] of counts) {
+    console.log(date + ' | ' + count + (count === 1 ? ' garantia' : ' garantias'));
   }
 }
 
@@ -118,13 +135,17 @@ export async function run(args) {
       return;
     }
     case 'expiring': {
-      const { positionals, today } = readQueryArgs(rest);
-      if (positionals.length > 1) throw new RangeError('uso: expiring [dias] [--as-of AAAA-MM-DD]');
-      display(listWarranties(await loadCatalog(), {
+      const { positionals, today, byDay } = readQueryArgs(rest, { allowByDay: true });
+      if (positionals.length > 1) {
+        throw new RangeError('uso: expiring [dias] [--as-of AAAA-MM-DD] [--by-day]');
+      }
+      const items = listWarranties(await loadCatalog(), {
         status: 'expiring',
         withinDays: positionals[0] ? parseInteger(positionals[0], 'dias') : 30,
         today,
-      }));
+      });
+      if (byDay) displayExpirationsByDay(items);
+      else display(items);
       return;
     }
     case 'summary': {
