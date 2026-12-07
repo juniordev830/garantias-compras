@@ -68,10 +68,20 @@ export function validateCatalog(entries) {
   });
 }
 
+// Enforce the four-digit output contract when establishing a new warranty.
+function requireSupportedExpiration(item) {
+  const purchased = parseCalendarDate(item.purchaseDate);
+  const { expiresAt } = daysUntilWarrantyExpires(purchased, item.warrantyDays, purchased);
+  if (expiresAt.getUTCFullYear() > 9999) {
+    throw new RangeError('vencimento da garantia não pode ultrapassar 9999-12-31');
+  }
+}
+
 export function addPurchase(entries, input) {
   const catalog = validateCatalog(entries);
   if (catalog.length >= MAX_ITEMS) throw new RangeError('limite de compras atingido');
   const item = validatePurchase(input);
+  requireSupportedExpiration(item);
   if (catalog.some((entry) => entry.id === item.id)) {
     throw new RangeError('compra já cadastrada: ' + item.id);
   }
@@ -88,7 +98,11 @@ export function updatePurchase(entries, id, changes) {
   if ('id' in changes && changes.id !== id) {
     throw new RangeError('id não pode ser modificado');
   }
-  const item = validatePurchase({ ...catalog[index], ...changes });
+  const original = catalog[index];
+  const item = validatePurchase({ ...original, ...changes });
+  if (item.purchaseDate !== original.purchaseDate || item.warrantyDays !== original.warrantyDays) {
+    requireSupportedExpiration(item);
+  }
   return catalog.map((entry, position) => position === index ? item : entry);
 }
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -84,6 +84,53 @@ test('edit inválido preserva exatamente os dados persistidos', () => {
       assert.notEqual(result.status, 0, args.join(' '));
       assert.equal(readFileSync(filename, 'utf8'), before, args.join(' '));
     }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('add e edit bloqueiam vencimentos além de quatro dígitos sem alterar o catálogo', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'gx-warranty-limit-'));
+  const filename = join(directory, 'catalog.json');
+  try {
+    const valid = cli(filename, 'add', 'limite', 'Monitor', 'Loja', '9999-12-30', '1', '100');
+    assert.equal(valid.status, 0, valid.stderr);
+    const before = readFileSync(filename, 'utf8');
+    for (const args of [
+      ['add', 'fora', 'Monitor', 'Loja', '9999-12-31', '1', '100'],
+      ['edit', 'limite', 'warrantyDays', '2'],
+      ['edit', 'limite', 'purchaseDate', '9999-12-31'],
+    ]) {
+      const invalid = cli(filename, ...args);
+      assert.notEqual(invalid.status, 0);
+      assert.match(invalid.stderr, /vencimento.*9999-12-31/);
+      assert.equal(readFileSync(filename, 'utf8'), before);
+    }
+    const exported = cli(filename, 'export-csv');
+    assert.equal(exported.status, 0, exported.stderr);
+    assert.match(exported.stdout, /9999-12-31/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('registro legado fora do intervalo continua acessível e pode ser corrigido', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'gx-warranty-legacy-'));
+  const filename = join(directory, 'catalog.json');
+  try {
+    writeFileSync(filename, JSON.stringify({ schemaVersion: 1, purchases: [{
+      id: 'legado', product: 'Monitor', seller: 'Loja',
+      purchaseDate: '9999-12-31', warrantyDays: 1, priceCents: 100,
+    }] }));
+    const listed = cli(filename, 'export-csv');
+    assert.equal(listed.status, 0, listed.stderr);
+    assert.match(listed.stdout, /legado/);
+    const changed = cli(filename, 'edit', 'legado', 'warrantyDays', '0');
+    assert.equal(changed.status, 0, changed.stderr);
+    const exported = cli(filename, 'export-csv');
+    assert.equal(exported.status, 0, exported.stderr);
+    assert.match(exported.stdout, /9999-12-31/);
+    assert.doesNotMatch(exported.stdout, /010000/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
