@@ -118,3 +118,38 @@ test('CLI uses a shared reference date for listing, summaries and CSV', () => {
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('CLI groups upcoming warranty expirations by UTC day only when requested', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-daily-'));
+  const file = join(folder, 'storage.json');
+  try {
+    for (const [id, days] of [['a', '2'], ['b', '0'], ['c', '2'], ['d', '3']]) {
+      const added = runCli(file, ['add', id, 'Produto ' + id, 'Loja', '2026-12-03', days, '100']);
+      assert.equal(added.status, 0, added.stderr);
+    }
+    const before = readFileSync(file);
+    const ref = ['--as-of', '2026-12-03'];
+    const detailed = runCli(file, ['expiring', '2', ...ref]);
+    assert.equal(detailed.status, 0, detailed.stderr);
+    assert.match(detailed.stdout, /Produto b/);
+    assert.doesNotMatch(detailed.stdout, /Produto d/);
+    const grouped = runCli(file, ['expiring', '--by-day', ...ref, '2']);
+    assert.equal(grouped.status, 0, grouped.stderr);
+    assert.deepEqual(grouped.stdout.trim().split('\n'), [
+      '2026-12-03 | 1 garantia',
+      '2026-12-05 | 2 garantias',
+    ]);
+    const zero = runCli(file, ['expiring', '0', ...ref, '--by-day']);
+    assert.equal(zero.status, 0, zero.stderr);
+    assert.equal(zero.stdout.trim(), '2026-12-03 | 1 garantia');
+    const none = runCli(file, ['expiring', '--by-day', '--as-of', '2026-12-07']);
+    assert.equal(none.status, 0, none.stderr);
+    assert.equal(none.stdout.trim(), 'Nenhuma compra encontrada.');
+    const repeated = runCli(file, ['expiring', '--by-day', '--by-day', ...ref]);
+    assert.equal(repeated.status, 1);
+    assert.equal(repeated.stdout, '');
+    assert.deepEqual(readFileSync(file), before);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

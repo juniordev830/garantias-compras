@@ -36,6 +36,7 @@ node src/cli.js edit compra-001 priceCents 14990
 node src/cli.js list expiring
 node src/cli.js list all Teclado
 node src/cli.js expiring 60
+node src/cli.js expiring 60 --by-day
 node src/cli.js summary
 node src/cli.js export-csv > garantias.csv
 node src/cli.js remove compra-002
@@ -133,6 +134,7 @@ Mantido por [João Junior](https://github.com/juniordev830).
 
 `list`, `expiring`, `summary` e `export-csv` aceitam
 `--as-of AAAA-MM-DD`. Sem a opção, usam a data UTC atual.
+Use `expiring --by-day` para ver apenas a quantidade de garantias que vence em cada dia, em ordem de vencimento. A janela inclui a data de referência e o último dia; sem a opção, a lista continua detalhada por compra.
 Você pode aplicar ao CSV os mesmos filtros de status e busca da listagem:
 
 ```sh
