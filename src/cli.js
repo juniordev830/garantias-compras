@@ -8,7 +8,7 @@ const HELP = [
   'Garantias e Compras — uso:',
   '  node src/cli.js add ID PRODUTO VENDEDOR AAAA-MM-DD DIAS PRECO-CENTAVOS [NOTA]',
   '  node src/cli.js list [all|valid|expiring|expired] [BUSCA] [--as-of AAAA-MM-DD]',
-  '  node src/cli.js edit ID CAMPO VALOR',
+  '  node src/cli.js edit ID CAMPO VALOR [CAMPO VALOR ...]',
   '  node src/cli.js expiring [DIAS] [--as-of AAAA-MM-DD] [--by-day]',
   '  node src/cli.js summary [--as-of AAAA-MM-DD]',
   '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD]',
@@ -99,20 +99,29 @@ export async function run(args) {
       return;
     }
     case 'edit': {
-      if (rest.length !== 3) throw new RangeError('uso: edit ID CAMPO VALOR');
-      const [id, field, rawValue] = rest;
+      const [id, ...pairs] = rest;
+      if (pairs.length < 2 || pairs.length % 2 !== 0) {
+        throw new RangeError('uso: edit ID CAMPO VALOR [CAMPO VALOR ...]');
+      }
       const editableFields = new Set([
         'product', 'seller', 'purchaseDate', 'warrantyDays',
         'priceCents', 'receiptNote',
       ]);
-      if (!editableFields.has(field)) {
-        throw new RangeError('campo inválido. Use product, seller, purchaseDate, warrantyDays, priceCents ou receiptNote');
+      const changes = {};
+      for (let i = 0; i < pairs.length; i += 2) {
+        const [field, rawValue] = [pairs[i], pairs[i + 1]];
+        if (!editableFields.has(field)) {
+          throw new RangeError('campo inválido. Use product, seller, purchaseDate, warrantyDays, priceCents ou receiptNote');
+        }
+        if (Object.hasOwn(changes, field)) {
+          throw new RangeError('campo repetido: ' + field);
+        }
+        changes[field] = field === 'warrantyDays' || field === 'priceCents'
+          ? parseInteger(rawValue, field)
+          : rawValue;
       }
-      const value = field === 'warrantyDays' || field === 'priceCents'
-        ? parseInteger(rawValue, field)
-        : rawValue;
-      await updateCatalog((catalog) => updatePurchase(catalog, id, { [field]: value }));
-      console.log('Compra atualizada: ' + id + ' (' + field + ')');
+      await updateCatalog((catalog) => updatePurchase(catalog, id, changes));
+      console.log('Compra atualizada: ' + id + ' (' + Object.keys(changes).join(', ') + ')');
       return;
     }
     case 'remove': {

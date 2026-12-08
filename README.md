@@ -46,15 +46,20 @@ O valor `15990` representa **R$ 159,90** (centavos), evitando erros de digitaç�
 
 ## Editar uma compra existente
 
-Use `node src/cli.js edit ID CAMPO VALOR` para corrigir o cadastro sem excluir a compra:
+Use `node src/cli.js edit ID CAMPO VALOR [CAMPO VALOR ...]` para corrigir o cadastro sem excluir a compra:
 
 ```bash
 node src/cli.js edit compra-001 seller "Nova Loja"
 node src/cli.js edit compra-001 warrantyDays 730
 node src/cli.js edit compra-001 priceCents 14990
+node src/cli.js edit compra-001 purchaseDate 2026-11-02 warrantyDays 180
 ```
 
 Campos permitidos: `product`, `seller`, `purchaseDate`, `warrantyDays`, `priceCents` e `receiptNote`. O identificador (`id`) não pode ser alterado. Campos inválidos, números fora do limite, datas inexistentes e identificadores ausentes causam erro **sem gravar alterações** no JSON local. Valores monetários permanecem em centavos.
+
+Ao informar vários pares no mesmo comando, o catálogo só grava a compra
+depois de validar todos os campos juntos. Se um par faltar ou um campo
+se repetir, nada é gravado. Veja os [critérios de edição](docs/specs/002-edicao-de-campos-juntos.md).
 
 ## Exportar planilha CSV
 
