@@ -148,6 +148,11 @@ node src/cli.js summary --as-of 2026-12-01
 node src/cli.js export-csv expiring teclado --as-of 2026-12-01 > garantias.csv
 ```
 
+Se a busca começar com `--`, coloque-a depois do separador `--` para
+que seja interpretada como texto literal, por exemplo
+`node src/cli.js list all -- --modelo`. Informe as opções antes do separador.
+Uma opção desconhecida gera erro em vez de um relatório vazio.
+
 A consulta usa os cadastros atuais, não restaura o histórico de edições.
 O JSON não é alterado, e o CSV não inclui notas de comprovantes.
 Veja a [especificação](docs/specs/001-data-de-referencia.md).
