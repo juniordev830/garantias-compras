@@ -153,3 +153,33 @@ test('CLI groups upcoming warranty expirations by UTC day only when requested', 
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('CLI distinguishes unknown query options from literal search text', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-query-options-'));
+  const file = join(folder, 'storage.json');
+  try {
+    const add = runCli(file, ['add', 'mock-item', 'Produto --modelo', 'Loja Fictícia',
+      '2026-01-01', '40', '100']);
+    assert.equal(add.status, 0, add.stderr);
+    const before = readFileSync(file);
+    for (const args of [
+      ['list', 'all', '--by-day'],
+      ['export-csv', 'all', '--modelo'],
+      ['summary', '--asoff'],
+      ['expiring', '--outro'],
+    ]) {
+      const result = runCli(file, args);
+      assert.equal(result.status, 1, args.join(' '));
+      assert.equal(result.stdout, '');
+      assert.match(result.stderr, /opção de consulta desconhecida/);
+    }
+    for (const command of ['list', 'export-csv']) {
+      const literal = runCli(file, [command, '--as-of', '2026-01-02', 'all', '--', '--modelo']);
+      assert.equal(literal.status, 0, literal.stderr);
+      assert.match(literal.stdout, /mock-item/);
+    }
+    assert.deepEqual(readFileSync(file), before);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

@@ -14,6 +14,7 @@ const HELP = [
   '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD]',
   '  node src/cli.js remove ID',
   '',
+  'Use -- antes de uma busca que comece com --, após as opções de consulta.',
   'Os dados são locais. Não cole dados reais ou pessoais em repositórios.',
 ].join('\n');
 
@@ -31,12 +32,19 @@ function readQueryArgs(args, { allowByDay = false } = {}) {
   let byDay = false;
   const positionals = [];
   for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--') {
+      positionals.push(...args.slice(i + 1));
+      break;
+    }
     if (allowByDay && args[i] === '--by-day') {
       if (byDay) throw new RangeError('Use --by-day uma única vez');
       byDay = true;
       continue;
     }
     if (args[i] !== '--as-of') {
+      if (args[i].startsWith('--')) {
+        throw new RangeError('opção de consulta desconhecida. Consulte help.');
+      }
       positionals.push(args[i]);
       continue;
     }
