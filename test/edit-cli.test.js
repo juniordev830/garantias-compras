@@ -135,3 +135,57 @@ test('registro legado fora do intervalo continua acessível e pode ser corrigido
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('edit grava vários campos juntos sem validar estados intermediários', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'gx-warranty-edit-pairs-'));
+  const filename = join(directory, 'catalog.json');
+  try {
+    const added = cli(filename, 'add', 'limite', 'Monitor fictício', 'Loja fictícia',
+      '9999-12-30', '1', '100');
+    assert.equal(added.status, 0, added.stderr);
+    const other = cli(filename, 'add', 'outro', 'Teclado fictício', 'Loja fictícia',
+      '2026-12-01', '30', '150');
+    assert.equal(other.status, 0, other.stderr);
+    const before = JSON.parse(readFileSync(filename, 'utf8'));
+    const changed = cli(filename, 'edit', 'limite',
+      'purchaseDate', '9999-12-31', 'warrantyDays', '0', 'priceCents', '125');
+    assert.equal(changed.status, 0, changed.stderr);
+    assert.match(changed.stdout, /Compra atualizada: limite/);
+    const after = JSON.parse(readFileSync(filename, 'utf8'));
+    assert.deepEqual(after.purchases, [{
+      ...before.purchases[0], purchaseDate: '9999-12-31', warrantyDays: 0, priceCents: 125,
+    }, before.purchases[1]]);
+    const view = cli(filename, 'list', 'all', 'limite', '--as-of', '9999-12-31');
+    assert.equal(view.status, 0, view.stderr);
+    assert.match(view.stdout, /vencimento=9999-12-31/);
+    assert.match(view.stdout, /R\$=1\.25/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('qualquer par inválido na edição múltipla preserva o catálogo', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'gx-warranty-edit-pairs-'));
+  const filename = join(directory, 'catalog.json');
+  try {
+    const added = cli(filename, 'add', 'item', 'Produto fictício', 'Loja fictícia',
+      '9999-12-30', '1', '100');
+    assert.equal(added.status, 0, added.stderr);
+    const before = readFileSync(filename);
+    for (const [fields, expected] of [
+      [['seller', 'Outra loja', 'priceCents'], /uso: edit/],
+      [['seller', 'Outra loja', 'seller', 'Loja repetida'], /campo repetido/],
+      [['seller', 'Outra loja', 'id', 'novo'], /campo inválido/],
+      [['seller', 'Outra loja', 'priceCents', '-1'], /inteiro não negativo/],
+      [['seller', 'Outra loja', 'purchaseDate', '9999-12-31'], /vencimento.*9999-12-31/],
+    ]) {
+      const rejected = cli(filename, 'edit', 'item', ...fields);
+      assert.equal(rejected.status, 1);
+      assert.equal(rejected.stdout, '');
+      assert.match(rejected.stderr, expected);
+      assert.deepEqual(readFileSync(filename), before);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
