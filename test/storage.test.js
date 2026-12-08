@@ -58,3 +58,15 @@ test('rejects malformed or unsupported JSON', async () => {
     await assert.rejects(loadCatalog(file), RangeError);
   });
 });
+
+test('checks the raw byte limit before decoding a catalog', async () => {
+  await withTempFile(async (file) => {
+    await saveCatalog([], file);
+    const empty = await readFile(file);
+    const atLimit = Buffer.concat([empty, Buffer.alloc(1_000_000 - empty.length, 32)]);
+    await writeFile(file, atLimit);
+    assert.deepEqual(await loadCatalog(file), []);
+    await writeFile(file, Buffer.concat([atLimit, Buffer.from([0xff])]));
+    await assert.rejects(loadCatalog(file), /muito grande/);
+  });
+});

@@ -1,4 +1,4 @@
-import { readFile, writeFile, rename, mkdir, stat, unlink, rmdir } from 'node:fs/promises';
+import { open, writeFile, rename, mkdir, unlink, rmdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -13,15 +13,32 @@ export function defaultCatalogPath() {
 }
 
 export async function loadCatalog(filename = defaultCatalogPath()) {
-  let size;
+  let file;
   try {
-    size = (await stat(filename)).size;
+    file = await open(filename, 'r');
   } catch (error) {
     if (error.code === 'ENOENT') return [];
     throw error;
   }
+  const buffer = Buffer.allocUnsafe(MAX_JSON_BYTES + 1);
+  let size = 0;
+  try {
+    while (size < buffer.length) {
+      const { bytesRead } = await file.read(buffer, size, buffer.length - size, null);
+      if (!bytesRead) break;
+      size += bytesRead;
+    }
+  } finally {
+    await file.close();
+  }
   if (size > MAX_JSON_BYTES) throw new RangeError('arquivo do catálogo muito grande');
-  const raw = await readFile(filename, 'utf8');
+  let raw;
+  try {
+    // Keep the prior JSON behavior for a leading BOM; reject malformed bytes.
+    raw = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer.subarray(0, size));
+  } catch {
+    throw new SyntaxError('catálogo contém UTF-8 inválido');
+  }
   let document;
   try {
     document = JSON.parse(raw);

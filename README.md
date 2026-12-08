@@ -81,6 +81,9 @@ Por padrão, o catálogo é armazenado em:
 
 É possível configurar outro caminho local usando a variável de ambiente `GX_WARRANTY_CATALOG`. O arquivo é criado com permissões restritas em sistemas compatíveis. Não envie catálogos reais ao GitHub; eles podem conter informações pessoais e comerciais.
 
+O JSON aceita até 1 MB em UTF-8 válido. Se a leitura detectar bytes inválidos,
+consultas e alterações falham sem sobrescrever o catálogo original.
+
 Os comandos de escrita (`add`, `edit`, `remove`) usam uma trava no diretório ao lado do JSON para não sobrescrever atualizações de outro terminal. Se o catálogo estiver em uso, o comando falha sem gravar; aguarde e tente de novo. Consultas e exportações continuam disponíveis. Use um único caminho para o catálogo, em disco local. A trava não coordena versões antigas, edição manual do JSON ou sincronização em rede.
 
 Se o processo for interrompido à força, a pasta vazia `compras.json.lock` (ou `<caminho-do-catálogo>.lock`) pode permanecer. Só remova essa pasta depois de confirmar que nenhum processo está usando o catálogo. Preserve o arquivo JSON.

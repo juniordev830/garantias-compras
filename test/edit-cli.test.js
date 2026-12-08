@@ -189,3 +189,35 @@ test('qualquer par inválido na edição múltipla preserva o catálogo', () => 
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('catálogo com UTF-8 inválido não é interpretado nem regravado pela CLI', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'gx-warranty-encoding-'));
+  const filename = join(directory, 'catalog.json');
+  try {
+    const created = cli(filename, 'add', 'ficticio-1', 'Câmera de teste \uFFFD',
+      'Loja fictícia', '2026-10-01', '365', '0');
+    assert.equal(created.status, 0, created.stderr);
+    const valid = readFileSync(filename);
+    const listed = cli(filename, 'list');
+    assert.equal(listed.status, 0, listed.stderr);
+    assert.match(listed.stdout, /Câmera de teste \uFFFD/);
+
+    const replacement = Buffer.from('\uFFFD');
+    const offset = valid.indexOf(replacement);
+    assert.ok(offset >= 0);
+    const invalid = Buffer.concat([
+      valid.subarray(0, offset), Buffer.from([0xC3, 0x28]), valid.subarray(offset + replacement.length),
+    ]);
+    writeFileSync(filename, invalid);
+
+    for (const args of [['list'], ['edit', 'ficticio-1', 'seller', 'Outra loja fictícia']]) {
+      const rejected = cli(filename, ...args);
+      assert.equal(rejected.status, 1, rejected.stdout);
+      assert.equal(rejected.stdout, '');
+      assert.match(rejected.stderr, /UTF-8 inválido/);
+      assert.deepEqual(readFileSync(filename), invalid);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
