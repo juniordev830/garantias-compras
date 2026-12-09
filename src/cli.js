@@ -60,6 +60,10 @@ function formatMoney(cents) {
   return (cents / 100).toFixed(2);
 }
 
+function singleLine(value) {
+  return value.replace(/\r\n|[\r\n]/g, ' ');
+}
+
 function display(items) {
   if (!items.length) {
     console.log('Nenhuma compra encontrada.');
@@ -67,7 +71,7 @@ function display(items) {
   }
   for (const entry of items) {
     console.log(
-      [entry.id, entry.product, entry.seller,
+      [entry.id, singleLine(entry.product), singleLine(entry.seller),
         'vencimento=' + entry.expiresAt,
         'dias=' + entry.remainingDays,
         'status=' + entry.status,
