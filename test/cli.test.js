@@ -183,3 +183,35 @@ test('CLI distinguishes unknown query options from literal search text', () => {
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('detailed reports use a single line per purchase without rewriting the catalog or CSV', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-lines-'));
+  const file = join(folder, 'storage.json');
+  try {
+    for (const [id, product, seller] of [
+      ['item-1', 'Teclado\r\nCompacto', 'Loja\nFictícia'],
+      ['item-2', 'Mouse Óptico', 'Loja Exemplo'],
+    ]) {
+      const add = runCli(file, ['add', id, product, seller, '2026-11-01', '10', '15990']);
+      assert.equal(add.status, 0, add.stderr);
+    }
+    const bytes = readFileSync(file);
+    const when = ['--as-of', '2026-11-01'];
+    const expected = [
+      'item-1 | Teclado Compacto | Loja Fictícia | vencimento=2026-11-11 | dias=10 | status=expiring | R$=159.90',
+      'item-2 | Mouse Óptico | Loja Exemplo | vencimento=2026-11-11 | dias=10 | status=expiring | R$=159.90',
+      '',
+    ].join('\n');
+    for (const args of [['list'], ['expiring']]) {
+      const out = runCli(file, [...args, ...when]);
+      assert.equal(out.status, 0, out.stderr);
+      assert.equal(out.stdout, expected);
+    }
+    const csv = runCli(file, ['export-csv', ...when]);
+    assert.equal(csv.status, 0, csv.stderr);
+    assert.match(csv.stdout, /"item-1","Teclado  Compacto","Loja Fictícia"/);
+    assert.deepEqual(readFileSync(file), bytes);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

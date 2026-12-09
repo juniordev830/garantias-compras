@@ -156,6 +156,9 @@ que seja interpretada como texto literal, por exemplo
 `node src/cli.js list all -- --modelo`. Informe as opções antes do separador.
 Uma opção desconhecida gera erro em vez de um relatório vazio.
 
+Na listagem detalhada, quebras de linha em produto ou vendedor aparecem
+como espaços para manter uma compra por linha.
+
 A consulta usa os cadastros atuais, não restaura o histórico de edições.
 O JSON não é alterado, e o CSV não inclui notas de comprovantes.
 Veja a [especificação](docs/specs/001-data-de-referencia.md).
