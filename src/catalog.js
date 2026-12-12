@@ -135,6 +135,10 @@ export function getWarranty(item, today = new Date()) {
 
 export const WARRANTY_STATUSES = Object.freeze(['all', 'expired', 'expiring', 'valid']);
 
+function searchText(value) {
+  return value.normalize('NFC').toLocaleLowerCase('pt-BR');
+}
+
 export function listWarranties(entries, options = {}) {
   const { today = new Date(), status = 'all', query = '', withinDays = 30 } = options;
   if (!WARRANTY_STATUSES.includes(status)) {
@@ -146,7 +150,7 @@ export function listWarranties(entries, options = {}) {
   if (!Number.isInteger(withinDays) || withinDays < 0 || withinDays > 3650) {
     throw new RangeError('janela de vencimento inválida');
   }
-  const search = query.toLocaleLowerCase('pt-BR').trim();
+  const search = searchText(query.trim());
   return validateCatalog(entries)
     .map((item) => {
       const result = getWarranty(item, today);
@@ -159,7 +163,7 @@ export function listWarranties(entries, options = {}) {
     })
     .filter((item) => status === 'all' || item.status === status)
     .filter((item) => !search || [item.product, item.seller, item.id]
-      .some((field) => field.toLocaleLowerCase('pt-BR').includes(search)))
+      .some((field) => searchText(field).includes(search)))
     .sort((a, b) => a.remainingDays - b.remainingDays || a.id.localeCompare(b.id));
 }
 
