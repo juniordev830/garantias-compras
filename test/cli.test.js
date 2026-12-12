@@ -215,3 +215,30 @@ test('detailed reports use a single line per purchase without rewriting the cata
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('list and CSV find canonically equivalent accented text without rewriting the catalog', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-unicode-search-'));
+  const file = join(folder, 'storage.json');
+  try {
+    const product = 'Câmera';
+    const seller = 'Ótica Fictícia';
+    const add = runCli(file, [
+      'add', 'item-1', product, seller.normalize('NFD'), '2026-11-01', '10', '15990',
+    ]);
+    assert.equal(add.status, 0, add.stderr);
+    const before = readFileSync(file);
+    for (const command of ['list', 'export-csv']) {
+      for (const query of ['CÂMERA'.normalize('NFD'), 'ÓTICA']) {
+        const result = runCli(file, [command, 'all', query, '--as-of', '2026-11-01']);
+        assert.equal(result.status, 0, result.stderr);
+        assert.match(result.stdout, /item-1/, command + ': ' + query);
+      }
+      const unaccented = runCli(file, [command, 'all', 'Camera', '--as-of', '2026-11-01']);
+      assert.equal(unaccented.status, 0, unaccented.stderr);
+      assert.doesNotMatch(unaccented.stdout, /item-1/);
+    }
+    assert.deepEqual(readFileSync(file), before);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

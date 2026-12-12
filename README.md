@@ -8,7 +8,9 @@ Organizador local em **Node.js 20+**, sem dependências externas, para cadastrar
 
 - Cadastro de compras com ID, nome, loja, data de compra, prazo e valor em centavos.
 - Validação de datas reais, incluindo anos bissextos, e rejeição de dados inválidos.
-- Listagem ordenada por vencimento com pesquisa por ID, produto ou loja.
+- Listagem ordenada por vencimento com pesquisa por ID, produto ou loja. A busca
+  ignora maiúsculas e minúsculas e reconhece a mesma letra acentuada mesmo quando
+  o texto vem de fontes com representações Unicode diferentes.
 - Consulta de garantias vencidas, próximas de vencer e ainda válidas.
 - Atualização e remoção por funções puras na biblioteca, com edição de compras pelo terminal.
 - Resumo de prazos, valor total e próxima data de vencimento.
