@@ -139,6 +139,22 @@ test('CLI groups upcoming warranty expirations by UTC day only when requested', 
       '2026-12-03 | 1 garantia',
       '2026-12-05 | 2 garantias',
     ]);
+    const json = runCli(file, ['expiring', '2', ...ref, '--by-day-json']);
+    assert.equal(json.status, 0, json.stderr);
+    assert.equal(json.stderr, '');
+    assert.deepEqual(JSON.parse(json.stdout), [
+      { vencimento: '2026-12-03', quantidade: 1 },
+      { vencimento: '2026-12-05', quantidade: 2 },
+    ]);
+    const emptyJson = runCli(file, ['expiring', '--by-day-json', '--as-of', '2026-12-07']);
+    assert.equal(emptyJson.status, 0, emptyJson.stderr);
+    assert.deepEqual(JSON.parse(emptyJson.stdout), []);
+    for (const incompatible of ['--by-day', '--by-day-json']) {
+      const bad = runCli(file, ['expiring', '--by-day-json', incompatible, ...ref]);
+      assert.equal(bad.status, 1);
+      assert.equal(bad.stdout, '');
+      assert.match(bad.stderr, /--by-day/);
+    }
     const zero = runCli(file, ['expiring', '0', ...ref, '--by-day']);
     assert.equal(zero.status, 0, zero.stderr);
     assert.equal(zero.stdout.trim(), '2026-12-03 | 1 garantia');
