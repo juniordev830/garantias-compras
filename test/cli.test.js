@@ -381,3 +381,42 @@ test('CLI reads catalogs with extra metadata but does not discard it when editin
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('CLI shows exactly one purchase without revealing its receipt or writing files', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-show-'));
+  const file = join(folder, 'storage.json');
+  try {
+    for (const [id, product] of [['Gear', 'Câmera'], ['gear', 'Outro produto'], ['Gear-2', 'Produto semelhante']]) {
+      const add = runCli(file, [
+        'add', id, product, 'Loja A', '2024-02-29', '1', '12345', 'Nota privada',
+      ]);
+      assert.equal(add.status, 0, add.stderr);
+    }
+    const before = readFileSync(file);
+    const check = (date, status, remaining) => {
+      const shown = runCli(file, ['show', ' Gear ', '--as-of', date]);
+      assert.equal(shown.status, 0, shown.stderr);
+      assert.equal(shown.stdout.trim(),
+        `Gear | Câmera | Loja A | compra=2024-02-29 | garantia=1 | vencimento=2024-03-01 | dias=${remaining} | status=${status} | R$=123.45`);
+    };
+    check('2024-03-01', 'expiring', 0);
+    check('2024-03-02', 'expired', -1);
+
+    for (const args of [
+      [], ['Gear', 'gear'], ['Ge'], ['GEAR'], ['bad/id'],
+      ['Gear', '--as-of', '2023-02-29'], ['Gear', '--as-of'],
+      ['Gear', '--as-of', '2024-03-01', '--as-of', '2024-03-02'],
+      ['Gear', '--within-days', '3'],
+    ]) {
+      const invalid = runCli(file, ['show', ...args]);
+      assert.equal(invalid.status, 1, args.join(' '));
+      assert.equal(invalid.stdout, '');
+    }
+    assert.deepEqual(readFileSync(file), before);
+    const empty = join(folder, 'missing', 'storage.json');
+    assert.equal(runCli(empty, ['show', 'Gear']).status, 1);
+    assert.throws(() => readFileSync(empty), { code: 'ENOENT' });
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

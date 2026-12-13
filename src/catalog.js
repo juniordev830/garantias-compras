@@ -14,6 +14,14 @@ export function parseCalendarDate(value) {
   return date;
 }
 
+export function parsePurchaseId(value) {
+  const id = typeof value === 'string' ? value.trim() : '';
+  if (!/^[a-zA-Z0-9_-]{1,50}$/.test(id)) {
+    throw new RangeError('id deve conter 1 a 50 caracteres alfanuméricos, _ ou -');
+  }
+  return id;
+}
+
 export function validatePurchase(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new TypeError('compra deve ser um objeto');
@@ -23,7 +31,7 @@ export function validatePurchase(input) {
       (input.receiptNote !== undefined && typeof input.receiptNote !== 'string')) {
     throw new RangeError('identificador, produto, vendedor e anotação devem ser texto');
   }
-  const id = input.id.trim();
+  const id = parsePurchaseId(input.id);
   const product = input.product.trim();
   const seller = input.seller.trim();
   const purchaseDate = input.purchaseDate;
@@ -31,9 +39,6 @@ export function validatePurchase(input) {
   const priceCents = input.priceCents;
   const receiptNote = (input.receiptNote ?? '').trim();
 
-  if (!/^[a-zA-Z0-9_-]{1,50}$/.test(id)) {
-    throw new RangeError('id deve conter 1 a 50 caracteres alfanuméricos, _ ou -');
-  }
   if (!product || product.length > 120) {
     throw new RangeError('produto deve conter 1 a 120 caracteres');
   }
