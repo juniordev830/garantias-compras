@@ -167,8 +167,8 @@ export function listWarranties(entries, options = {}) {
     .sort((a, b) => a.remainingDays - b.remainingDays || a.id.localeCompare(b.id));
 }
 
-export function summarizeWarranties(entries, today = new Date()) {
-  const items = listWarranties(entries, { today });
+export function summarizeWarranties(entries, today = new Date(), { status, query, withinDays } = {}) {
+  const items = listWarranties(entries, { today, status, query, withinDays });
   const count = (status) => items.filter((item) => item.status === status).length;
   return {
     total: items.length,
