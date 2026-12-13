@@ -162,6 +162,17 @@ a data de vencimento cadastrada:
 node src/cli.js export-csv expiring --within-days 60 --as-of 2026-12-01 > garantias.csv
 ```
 
+O `summary` aceita os mesmos filtros de status e busca (ID, produto ou
+vendedor), além de `--within-days`. As contagens, o investimento e o próximo
+vencimento refletem somente a seleção. Por exemplo:
+
+```sh
+node src/cli.js summary expiring "Loja Exemplo" --within-days 60 --as-of 2026-12-01
+```
+
+Sem filtros, o resumo continua abrangendo todas as compras, com a janela
+padrão de 30 dias.
+
 Se a busca começar com `--`, coloque-a depois do separador `--` para
 que seja interpretada como texto literal, por exemplo
 `node src/cli.js list all -- --modelo`. Informe as opções antes do separador.

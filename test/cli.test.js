@@ -278,3 +278,50 @@ test('CLI shares a custom expiration window between list and CSV', () => {
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('summary reports counts and cents only for the same selection as list and CSV', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-summary-filter-'));
+  const file = join(folder, 'storage.json');
+  try {
+    for (const [id, seller, days, cents] of [
+      ['today', 'Ótica Fictícia', '0', '101'],
+      ['limit', 'Ótica Fictícia', '45', '202'],
+      ['beyond', 'Ótica Fictícia', '46', '404'],
+      ['other', 'Outra Loja', '10', '808'],
+    ]) {
+      const added = runCli(file, ['add', id, 'Produto ' + id, seller, '2030-01-01', days, cents]);
+      assert.equal(added.status, 0, added.stderr);
+    }
+    const before = readFileSync(file);
+    const ref = ['--as-of', '2030-01-01'];
+    const original = runCli(file, ['summary', ...ref]);
+    assert.equal(original.status, 0, original.stderr);
+    assert.match(original.stdout, /Compras: 4\nAtivas: 4\nVencendo: 2/);
+    assert.match(original.stdout, /Investimento: R\$ 15\.15/);
+    const filters = ['expiring', 'ÓTICA'.normalize('NFD'), '--within-days', '45', ...ref];
+    const result = runCli(file, ['summary', ...filters]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trimEnd(), [
+      'Compras: 2', 'Ativas: 2', 'Vencendo: 2', 'Vencidas: 0',
+      'Investimento: R$ 3.03', 'Próximo vencimento: 2030-01-01',
+    ].join('\n'));
+    for (const command of ['list', 'export-csv']) {
+      const selected = runCli(file, [command, ...filters]);
+      assert.equal(selected.status, 0, selected.stderr);
+      assert.match(selected.stdout, /today/);
+      assert.match(selected.stdout, /limit/);
+      assert.doesNotMatch(selected.stdout, /beyond|other/);
+    }
+    const empty = runCli(file, ['summary', 'expired', ...ref]);
+    assert.equal(empty.status, 0, empty.stderr);
+    assert.match(empty.stdout, /Compras: 0[\s\S]*Investimento: R\$ 0\.00\nPróximo vencimento: nenhum/);
+    for (const args of [['unknown'], ['all', 'test', 'extra'], ['--within-days', '3651']]) {
+      const invalid = runCli(file, ['summary', ...args, ...ref]);
+      assert.equal(invalid.status, 1);
+      assert.equal(invalid.stdout, '');
+    }
+    assert.deepEqual(readFileSync(file), before);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

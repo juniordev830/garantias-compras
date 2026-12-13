@@ -10,7 +10,7 @@ const HELP = [
   '  node src/cli.js list [all|valid|expiring|expired] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS]',
   '  node src/cli.js edit ID CAMPO VALOR [CAMPO VALOR ...]',
   '  node src/cli.js expiring [DIAS] [--as-of AAAA-MM-DD] [--by-day]',
-  '  node src/cli.js summary [--as-of AAAA-MM-DD]',
+  '  node src/cli.js summary [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS]',
   '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS]',
   '  node src/cli.js remove ID',
   '',
@@ -99,6 +99,15 @@ function displayExpirationsByDay(items) {
   }
 }
 
+function displaySummary(summary) {
+  console.log('Compras: ' + summary.total);
+  console.log('Ativas: ' + summary.active);
+  console.log('Vencendo: ' + summary.expiring);
+  console.log('Vencidas: ' + summary.expired);
+  console.log('Investimento: R$ ' + formatMoney(summary.totalPriceCents));
+  console.log('Próximo vencimento: ' + (summary.nextExpiration || 'nenhum'));
+}
+
 export async function run(args) {
   const [command, ...rest] = args;
   if (!command || command === 'help' || command === '--help') {
@@ -151,16 +160,18 @@ export async function run(args) {
       return;
     }
     case 'list':
-    case 'export-csv': {
+    case 'export-csv':
+    case 'summary': {
       const { positionals, today, withinDays } = readQueryArgs(rest, { allowWithinDays: true });
-      if (positionals.length > 2 || (command === 'export-csv' && positionals.length &&
+      if (positionals.length > 2 || (command !== 'list' && positionals.length &&
           !WARRANTY_STATUSES.includes(positionals[0]))) {
         throw new RangeError('uso: ' + command + ' [status] [busca] [--as-of AAAA-MM-DD] [--within-days DIAS]');
       }
       const options = { status: positionals[0] || 'all', query: positionals[1] || '', today, withinDays };
       const catalog = await loadCatalog();
       if (command === 'list') display(listWarranties(catalog, options));
-      else process.stdout.write(exportWarrantiesCsv(catalog, options));
+      else if (command === 'export-csv') process.stdout.write(exportWarrantiesCsv(catalog, options));
+      else displaySummary(summarizeWarranties(catalog, today, options));
       return;
     }
     case 'expiring': {
@@ -175,18 +186,6 @@ export async function run(args) {
       });
       if (byDay) displayExpirationsByDay(items);
       else display(items);
-      return;
-    }
-    case 'summary': {
-      const { positionals, today } = readQueryArgs(rest);
-      if (positionals.length) throw new RangeError('uso: summary [--as-of AAAA-MM-DD]');
-      const summary = summarizeWarranties(await loadCatalog(), today);
-      console.log('Compras: ' + summary.total);
-      console.log('Ativas: ' + summary.active);
-      console.log('Vencendo: ' + summary.expiring);
-      console.log('Vencidas: ' + summary.expired);
-      console.log('Investimento: R$ ' + formatMoney(summary.totalPriceCents));
-      console.log('Próximo vencimento: ' + (summary.nextExpiration || 'nenhum'));
       return;
     }
     default:
