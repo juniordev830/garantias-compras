@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = process.cwd();
@@ -337,6 +337,46 @@ test('summary reports counts and cents only for the same selection as list and C
       assert.equal(invalid.stdout, '');
     }
     assert.deepEqual(readFileSync(file), before);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+
+test('CLI reads catalogs with extra metadata but does not discard it when editing', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-import-metadata-'));
+  const file = join(folder, 'storage.json');
+  const purchase = {
+    id: 'item-1', product: 'Monitor fictício', seller: 'Loja Exemplo',
+    purchaseDate: '2026-11-01', warrantyDays: 365, priceCents: 129900,
+  };
+  try {
+    for (const document of [
+      { schemaVersion: 1, purchases: [purchase], importSource: 'arquivo fictício' },
+      { schemaVersion: 1, purchases: [{ ...purchase, category: 'equipamentos' }] },
+    ]) {
+      const original = Buffer.from(JSON.stringify(document));
+      writeFileSync(file, original);
+      const list = runCli(file, ['list', '--as-of', '2026-12-01']);
+      assert.equal(list.status, 0, list.stderr);
+      assert.match(list.stdout, /Monitor fictício/);
+      for (const args of [
+        ['edit', 'item-1', 'seller', 'Outra Loja'],
+        ['remove', 'item-1'],
+        ['add', 'item-2', 'Teclado', 'Loja Exemplo', '2026-12-01', '30', '10000'],
+      ]) {
+        const result = runCli(file, args);
+        assert.equal(result.status, 1, result.stdout);
+        assert.equal(result.stdout, '');
+        assert.match(result.stderr, /campos desconhecidos/);
+        assert.deepEqual(readFileSync(file), original);
+      }
+    }
+    // A standard catalog may omit the optional receipt note and remains editable.
+    writeFileSync(file, JSON.stringify({ schemaVersion: 1, purchases: [purchase] }));
+    const edit = runCli(file, ['edit', 'item-1', 'seller', 'Outra Loja']);
+    assert.equal(edit.status, 0, edit.stderr);
+    assert.equal(JSON.parse(readFileSync(file, 'utf8')).purchases[0].seller, 'Outra Loja');
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

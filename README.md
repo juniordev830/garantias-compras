@@ -85,6 +85,9 @@ Por padrão, o catálogo é armazenado em:
 
 O JSON aceita até 1 MB em UTF-8 válido. Se a leitura detectar bytes inválidos,
 consultas e alterações falham sem sobrescrever o catálogo original.
+Se o arquivo tiver campos desconhecidos na raiz ou em uma compra, as consultas
+continuam disponíveis. Os comandos de escrita recusam a alteração para não
+descartar esses dados ao regravar o catálogo.
 
 Os comandos de escrita (`add`, `edit`, `remove`) usam uma trava no diretório ao lado do JSON para não sobrescrever atualizações de outro terminal. Se o catálogo estiver em uso, o comando falha sem gravar; aguarde e tente de novo. Consultas e exportações continuam disponíveis. Use um único caminho para o catálogo, em disco local. A trava não coordena versões antigas, edição manual do JSON ou sincronização em rede.
 
