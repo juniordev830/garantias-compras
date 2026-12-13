@@ -12,7 +12,7 @@ export function defaultCatalogPath() {
     join(homedir(), '.gx-garantias', 'compras.json');
 }
 
-export async function loadCatalog(filename = defaultCatalogPath()) {
+async function readCatalog(filename, { rejectUnknownFields = false } = {}) {
   let file;
   try {
     file = await open(filename, 'r');
@@ -48,7 +48,19 @@ export async function loadCatalog(filename = defaultCatalogPath()) {
   if (!document || document.schemaVersion !== SCHEMA_VERSION || !Array.isArray(document.purchases)) {
     throw new RangeError('versão ou estrutura do catálogo inválida');
   }
-  return validateCatalog(document.purchases);
+  const purchases = validateCatalog(document.purchases);
+  if (rejectUnknownFields && (
+    Object.keys(document).some((key) => key !== 'schemaVersion' && key !== 'purchases') ||
+    document.purchases.some((item, index) =>
+      Object.keys(item).some((key) => !Object.hasOwn(purchases[index], key)))
+  )) {
+    throw new RangeError('catálogo contém campos desconhecidos; nenhuma alteração gravada');
+  }
+  return purchases;
+}
+
+export async function loadCatalog(filename = defaultCatalogPath()) {
+  return readCatalog(filename);
 }
 
 export async function saveCatalog(entries, filename = defaultCatalogPath()) {
@@ -84,7 +96,8 @@ export async function updateCatalog(change, filename = defaultCatalogPath()) {
   }
 
   try {
-    const entries = await loadCatalog(file);
+    // Do not rewrite foreign metadata that is ignored by read-only reports.
+    const entries = await readCatalog(file, { rejectUnknownFields: true });
     await saveCatalog(await change(entries), file);
   } finally {
     await rmdir(lock);
