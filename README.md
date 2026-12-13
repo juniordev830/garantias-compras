@@ -37,6 +37,7 @@ node src/cli.js edit compra-001 product "Teclado sem fio compacto"
 node src/cli.js edit compra-001 priceCents 14990
 node src/cli.js list expiring
 node src/cli.js list all Teclado
+node src/cli.js show compra-001 --as-of 2026-11-25
 node src/cli.js expiring 60
 node src/cli.js expiring 60 --by-day
 node src/cli.js summary
@@ -45,6 +46,14 @@ node src/cli.js remove compra-002
 ```
 
 O valor `15990` representa **R$ 159,90** (centavos), evitando erros de digitação com vírgula e ponto. Datas seguem `AAAA-MM-DD` e prazos são dias corridos, até dez anos (3650 dias). Um cadastro novo ou uma alteração de data ou prazo não pode produzir um vencimento depois de `9999-12-31`. Registros antigos continuam acessíveis e podem ter o prazo corrigido sem alterar os demais registros.
+
+## Consultar uma compra pelo ID
+
+Use `node src/cli.js show ID [--as-of AAAA-MM-DD]` para consultar uma compra
+sem editar o catálogo. O ID deve corresponder por inteiro, com maiúsculas e
+minúsculas preservadas. A saída mostra a data da compra, o prazo original em
+dias (`garantia`), vencimento, dias restantes, status e preço, mas não inclui a
+anotação do comprovante. Use `--as-of` para avaliar a garantia em outra data.
 
 ## Editar uma compra existente
 

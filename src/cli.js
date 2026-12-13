@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { pathToFileURL } from 'node:url';
-import { addPurchase, updatePurchase, listWarranties, removePurchase, summarizeWarranties, parseCalendarDate, WARRANTY_STATUSES } from './catalog.js';
+import { addPurchase, updatePurchase, listWarranties, removePurchase, summarizeWarranties,
+  getWarranty, parseCalendarDate, parsePurchaseId, WARRANTY_STATUSES } from './catalog.js';
 import { loadCatalog, updateCatalog } from './storage.js';
 import { exportWarrantiesCsv } from './export.js';
 
@@ -8,6 +9,7 @@ const HELP = [
   'Garantias e Compras — uso:',
   '  node src/cli.js add ID PRODUTO VENDEDOR AAAA-MM-DD DIAS PRECO-CENTAVOS [NOTA]',
   '  node src/cli.js list [all|valid|expiring|expired] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS]',
+  '  node src/cli.js show ID [--as-of AAAA-MM-DD]',
   '  node src/cli.js edit ID CAMPO VALOR [CAMPO VALOR ...]',
   '  node src/cli.js expiring [DIAS] [--as-of AAAA-MM-DD] [--by-day|--by-day-json]',
   '  node src/cli.js summary [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS]',
@@ -72,7 +74,7 @@ function singleLine(value) {
   return value.replace(/\r\n|[\r\n]/g, ' ');
 }
 
-function display(items) {
+function display(items, { showPurchaseDetails = false } = {}) {
   if (!items.length) {
     console.log('Nenhuma compra encontrada.');
     return;
@@ -80,6 +82,7 @@ function display(items) {
   for (const entry of items) {
     console.log(
       [entry.id, singleLine(entry.product), singleLine(entry.seller),
+        ...(showPurchaseDetails ? ['compra=' + entry.purchaseDate, 'garantia=' + entry.warrantyDays] : []),
         'vencimento=' + entry.expiresAt,
         'dias=' + entry.remainingDays,
         'status=' + entry.status,
@@ -163,6 +166,17 @@ export async function run(args) {
       if (rest.length !== 1) throw new RangeError('uso: remove ID');
       await updateCatalog((catalog) => removePurchase(catalog, rest[0]));
       console.log('Compra removida: ' + rest[0]);
+      return;
+    }
+    case 'show': {
+      const { positionals, today } = readQueryArgs(rest);
+      if (positionals.length !== 1) {
+        throw new RangeError('uso: show ID [--as-of AAAA-MM-DD]');
+      }
+      const id = parsePurchaseId(positionals[0]);
+      const purchase = (await loadCatalog()).find((item) => item.id === id);
+      if (!purchase) throw new RangeError('compra não encontrada: ' + id);
+      display([getWarranty(purchase, today)], { showPurchaseDetails: true });
       return;
     }
     case 'list':
