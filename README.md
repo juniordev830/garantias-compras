@@ -145,6 +145,12 @@ Mantido por [João Junior](https://github.com/juniordev830).
 `list`, `expiring`, `summary` e `export-csv` aceitam
 `--as-of AAAA-MM-DD`. Sem a opção, usam a data UTC atual.
 Use `expiring --by-day` para ver apenas a quantidade de garantias que vence em cada dia, em ordem de vencimento. A janela inclui a data de referência e o último dia; sem a opção, a lista continua detalhada por compra.
+Para usar a contagem em scripts, execute
+`node src/cli.js expiring 60 --as-of 2026-12-01 --by-day-json`.
+A saída contém apenas `vencimento` e `quantidade` para cada dia com garantias,
+sem nomes, valores ou notas. Sem vencimentos na janela, retorna `[]`.
+Use apenas uma das opções `--by-day` ou `--by-day-json` por consulta.
+
 Você pode aplicar ao CSV os mesmos filtros de status e busca da listagem:
 
 ```sh

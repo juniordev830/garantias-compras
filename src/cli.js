@@ -9,7 +9,7 @@ const HELP = [
   '  node src/cli.js add ID PRODUTO VENDEDOR AAAA-MM-DD DIAS PRECO-CENTAVOS [NOTA]',
   '  node src/cli.js list [all|valid|expiring|expired] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS]',
   '  node src/cli.js edit ID CAMPO VALOR [CAMPO VALOR ...]',
-  '  node src/cli.js expiring [DIAS] [--as-of AAAA-MM-DD] [--by-day]',
+  '  node src/cli.js expiring [DIAS] [--as-of AAAA-MM-DD] [--by-day|--by-day-json]',
   '  node src/cli.js summary [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS]',
   '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS]',
   '  node src/cli.js remove ID',
@@ -29,7 +29,7 @@ function parseInteger(value, label) {
 
 function readQueryArgs(args, { allowByDay = false, allowWithinDays = false } = {}) {
   let today;
-  let byDay = false;
+  let byDay;
   let withinDays;
   const positionals = [];
   for (let i = 0; i < args.length; i++) {
@@ -37,9 +37,9 @@ function readQueryArgs(args, { allowByDay = false, allowWithinDays = false } = {
       positionals.push(...args.slice(i + 1));
       break;
     }
-    if (allowByDay && args[i] === '--by-day') {
-      if (byDay) throw new RangeError('Use --by-day uma única vez');
-      byDay = true;
+    if (allowByDay && (args[i] === '--by-day' || args[i] === '--by-day-json')) {
+      if (byDay) throw new RangeError('Escolha --by-day ou --by-day-json uma única vez');
+      byDay = args[i];
       continue;
     }
     if (allowWithinDays && args[i] === '--within-days') {
@@ -88,12 +88,18 @@ function display(items) {
   }
 }
 
-function displayExpirationsByDay(items) {
-  if (!items.length) return display(items);
+function displayExpirationsByDay(items, format) {
   const counts = new Map();
   for (const { expiresAt } of items) {
     counts.set(expiresAt, (counts.get(expiresAt) ?? 0) + 1);
   }
+  if (format === '--by-day-json') {
+    console.log(JSON.stringify(Array.from(counts, ([vencimento, quantidade]) => ({
+      vencimento, quantidade,
+    }))));
+    return;
+  }
+  if (!items.length) return display(items);
   for (const [date, count] of counts) {
     console.log(date + ' | ' + count + (count === 1 ? ' garantia' : ' garantias'));
   }
@@ -177,14 +183,14 @@ export async function run(args) {
     case 'expiring': {
       const { positionals, today, byDay } = readQueryArgs(rest, { allowByDay: true });
       if (positionals.length > 1) {
-        throw new RangeError('uso: expiring [dias] [--as-of AAAA-MM-DD] [--by-day]');
+        throw new RangeError('uso: expiring [dias] [--as-of AAAA-MM-DD] [--by-day|--by-day-json]');
       }
       const items = listWarranties(await loadCatalog(), {
         status: 'expiring',
         withinDays: positionals[0] ? parseInteger(positionals[0], 'dias') : 30,
         today,
       });
-      if (byDay) displayExpirationsByDay(items);
+      if (byDay) displayExpirationsByDay(items, byDay);
       else display(items);
       return;
     }
