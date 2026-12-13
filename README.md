@@ -153,6 +153,15 @@ node src/cli.js summary --as-of 2026-12-01
 node src/cli.js export-csv expiring teclado --as-of 2026-12-01 > garantias.csv
 ```
 
+Em `list` e `export-csv`, use `--within-days DIAS` para mudar a janela de
+vencimento usada na classificação (padrão: 30 dias). A janela aceita de
+0 a 3650 dias, inclui a data de referência e o último dia, e não altera
+a data de vencimento cadastrada:
+
+```sh
+node src/cli.js export-csv expiring --within-days 60 --as-of 2026-12-01 > garantias.csv
+```
+
 Se a busca começar com `--`, coloque-a depois do separador `--` para
 que seja interpretada como texto literal, por exemplo
 `node src/cli.js list all -- --modelo`. Informe as opções antes do separador.
