@@ -7,11 +7,11 @@ import { exportWarrantiesCsv } from './export.js';
 const HELP = [
   'Garantias e Compras — uso:',
   '  node src/cli.js add ID PRODUTO VENDEDOR AAAA-MM-DD DIAS PRECO-CENTAVOS [NOTA]',
-  '  node src/cli.js list [all|valid|expiring|expired] [BUSCA] [--as-of AAAA-MM-DD]',
+  '  node src/cli.js list [all|valid|expiring|expired] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS]',
   '  node src/cli.js edit ID CAMPO VALOR [CAMPO VALOR ...]',
   '  node src/cli.js expiring [DIAS] [--as-of AAAA-MM-DD] [--by-day]',
   '  node src/cli.js summary [--as-of AAAA-MM-DD]',
-  '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD]',
+  '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS]',
   '  node src/cli.js remove ID',
   '',
   'Use -- antes de uma busca que comece com --, após as opções de consulta.',
@@ -27,9 +27,10 @@ function parseInteger(value, label) {
   return parsed;
 }
 
-function readQueryArgs(args, { allowByDay = false } = {}) {
+function readQueryArgs(args, { allowByDay = false, allowWithinDays = false } = {}) {
   let today;
   let byDay = false;
+  let withinDays;
   const positionals = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--') {
@@ -39,6 +40,13 @@ function readQueryArgs(args, { allowByDay = false } = {}) {
     if (allowByDay && args[i] === '--by-day') {
       if (byDay) throw new RangeError('Use --by-day uma única vez');
       byDay = true;
+      continue;
+    }
+    if (allowWithinDays && args[i] === '--within-days') {
+      if (withinDays !== undefined || i + 1 >= args.length) {
+        throw new RangeError('Use --within-days DIAS uma única vez');
+      }
+      withinDays = parseInteger(args[++i], 'dias');
       continue;
     }
     if (args[i] !== '--as-of') {
@@ -53,7 +61,7 @@ function readQueryArgs(args, { allowByDay = false } = {}) {
     }
     today = parseCalendarDate(args[++i]);
   }
-  return { positionals, today, byDay };
+  return { positionals, today, byDay, withinDays };
 }
 
 function formatMoney(cents) {
@@ -144,12 +152,12 @@ export async function run(args) {
     }
     case 'list':
     case 'export-csv': {
-      const { positionals, today } = readQueryArgs(rest);
+      const { positionals, today, withinDays } = readQueryArgs(rest, { allowWithinDays: true });
       if (positionals.length > 2 || (command === 'export-csv' && positionals.length &&
           !WARRANTY_STATUSES.includes(positionals[0]))) {
-        throw new RangeError('uso: ' + command + ' [status] [busca] [--as-of AAAA-MM-DD]');
+        throw new RangeError('uso: ' + command + ' [status] [busca] [--as-of AAAA-MM-DD] [--within-days DIAS]');
       }
-      const options = { status: positionals[0] || 'all', query: positionals[1] || '', today };
+      const options = { status: positionals[0] || 'all', query: positionals[1] || '', today, withinDays };
       const catalog = await loadCatalog();
       if (command === 'list') display(listWarranties(catalog, options));
       else process.stdout.write(exportWarrantiesCsv(catalog, options));

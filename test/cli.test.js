@@ -242,3 +242,39 @@ test('list and CSV find canonically equivalent accented text without rewriting t
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('CLI shares a custom expiration window between list and CSV', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-window-'));
+  const file = join(folder, 'storage.json');
+  try {
+    for (const [id, days] of [['hoje', '0'], ['limite', '45'], ['depois', '46']]) {
+      const added = runCli(file, ['add', id, 'Produto', 'Loja', '2030-01-01', days, '100']);
+      assert.equal(added.status, 0, added.stderr);
+    }
+    const before = readFileSync(file);
+    const ref = ['--as-of', '2030-01-01'];
+    const original = runCli(file, ['list', 'expiring', ...ref]);
+    assert.equal(original.status, 0, original.stderr);
+    assert.doesNotMatch(original.stdout, /limite/);
+    for (const command of ['list', 'export-csv']) {
+      const extended = runCli(file, [command, 'expiring', '--within-days', '45', ...ref]);
+      assert.equal(extended.status, 0, extended.stderr);
+      assert.match(extended.stdout, /hoje/);
+      assert.match(extended.stdout, /limite/);
+      assert.doesNotMatch(extended.stdout, /depois/);
+      const zero = runCli(file, [command, 'expiring', ...ref, '--within-days', '0']);
+      assert.equal(zero.status, 0, zero.stderr);
+      assert.match(zero.stdout, /hoje/);
+      assert.doesNotMatch(zero.stdout, /limite|depois/);
+      for (const options of [['--within-days'], ['--within-days', '3651'],
+        ['--within-days', '-1'], ['--within-days', '1', '--within-days', '2']]) {
+        const invalid = runCli(file, [command, 'expiring', ...ref, ...options]);
+        assert.equal(invalid.status, 1);
+        assert.equal(invalid.stdout, '');
+      }
+    }
+    assert.deepEqual(readFileSync(file), before);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
