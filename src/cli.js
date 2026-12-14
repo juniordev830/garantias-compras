@@ -137,10 +137,11 @@ export async function run(args) {
       return;
     }
     case 'edit': {
-      const [id, ...pairs] = rest;
+      const [rawId, ...pairs] = rest;
       if (pairs.length < 2 || pairs.length % 2 !== 0) {
         throw new RangeError('uso: edit ID CAMPO VALOR [CAMPO VALOR ...]');
       }
+      const id = parsePurchaseId(rawId);
       const editableFields = new Set([
         'product', 'seller', 'purchaseDate', 'warrantyDays',
         'priceCents', 'receiptNote',
@@ -164,8 +165,9 @@ export async function run(args) {
     }
     case 'remove': {
       if (rest.length !== 1) throw new RangeError('uso: remove ID');
-      await updateCatalog((catalog) => removePurchase(catalog, rest[0]));
-      console.log('Compra removida: ' + rest[0]);
+      const id = parsePurchaseId(rest[0]);
+      await updateCatalog((catalog) => removePurchase(catalog, id));
+      console.log('Compra removida: ' + id);
       return;
     }
     case 'show': {
