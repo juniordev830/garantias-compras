@@ -321,6 +321,17 @@ test('summary reports counts and cents only for the same selection as list and C
       'Compras: 2', 'Ativas: 2', 'Vencendo: 2', 'Vencidas: 0',
       'Investimento: R$ 3.03', 'Próximo vencimento: 2030-01-01',
     ].join('\n'));
+    const structured = runCli(file, ['summary', ...filters, '--json']);
+    assert.equal(structured.status, 0, structured.stderr);
+    assert.deepEqual(JSON.parse(structured.stdout), {
+      total: 2, active: 2, expiring: 2, expired: 0,
+      totalPriceCents: 303, nextExpiration: '2030-01-01',
+    });
+    for (const args of [['summary', '--json', '--json'], ['list', '--json'], ['export-csv', '--json']]) {
+      const invalid = runCli(file, args);
+      assert.equal(invalid.status, 1);
+      assert.equal(invalid.stdout, '');
+    }
     for (const command of ['list', 'export-csv']) {
       const selected = runCli(file, [command, ...filters]);
       assert.equal(selected.status, 0, selected.stderr);
