@@ -6,6 +6,8 @@ import {
   listWarranties, summarizeWarranties,
 } from '../src/catalog.js';
 
+import { exportWarrantiesCsv } from '../src/export.js';
+
 const TODAY = new Date('2026-11-07T18:00:00.000Z');
 const base = {
   id: 'bike_01',
@@ -137,4 +139,17 @@ test('rejects object, array and numeric fields instead of stringifying them', ()
     assert.throws(() => validatePurchase(input), /devem ser texto/);
   }
   assert.equal(validatePurchase(item({ receiptNote: undefined })).receiptNote, '');
+});
+
+test('all reports reject invalid reference dates even with no records', () => {
+  for (const today of [new Date(NaN), '2026-11-07', null]) {
+    for (const entries of [[], [base]]) {
+      assert.throws(() => listWarranties(entries, { today }), /data de referência inválida/);
+      assert.throws(() => summarizeWarranties(entries, today), /data de referência inválida/);
+      assert.throws(() => exportWarrantiesCsv(entries, { today }), /data de referência inválida/);
+    }
+  }
+  assert.deepEqual(listWarranties([], { today: TODAY }), []);
+  assert.equal(summarizeWarranties([], TODAY).total, 0);
+  assert.equal(exportWarrantiesCsv([], { today: TODAY }).trim().split('\r\n').length, 1);
 });

@@ -119,14 +119,17 @@ export function removePurchase(entries, id) {
   return catalog.filter((entry) => entry.id !== id);
 }
 
-export function getWarranty(item, today = new Date()) {
-  const validated = validatePurchase(item);
+function referenceDay(today) {
   if (!(today instanceof Date) || !Number.isFinite(today.getTime())) {
     throw new RangeError('data de referência inválida');
   }
   // Normalize dates to UTC calendar days to avoid timezone/DST surprises.
   const currentDay = new Date(today.getTime());
   currentDay.setUTCHours(0, 0, 0, 0);
+  return currentDay;
+}
+
+function describeWarranty(validated, currentDay) {
   const { expiresAt, remainingDays } = daysUntilWarrantyExpires(
     parseCalendarDate(validated.purchaseDate), validated.warrantyDays, currentDay,
   );
@@ -136,6 +139,10 @@ export function getWarranty(item, today = new Date()) {
     remainingDays,
     status: remainingDays < 0 ? 'expired' : remainingDays <= 30 ? 'expiring' : 'valid',
   };
+}
+
+export function getWarranty(item, today = new Date()) {
+  return describeWarranty(validatePurchase(item), referenceDay(today));
 }
 
 export const WARRANTY_STATUSES = Object.freeze(['all', 'expired', 'expiring', 'valid']);
@@ -156,9 +163,11 @@ export function listWarranties(entries, options = {}) {
     throw new RangeError('janela de vencimento inválida');
   }
   const search = searchText(query.trim());
-  return validateCatalog(entries)
+  const catalog = validateCatalog(entries);
+  const currentDay = referenceDay(today);
+  return catalog
     .map((item) => {
-      const result = getWarranty(item, today);
+      const result = describeWarranty(item, currentDay);
       return {
         ...result,
         status: result.remainingDays < 0
