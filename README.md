@@ -66,7 +66,7 @@ node src/cli.js edit compra-001 priceCents 14990
 node src/cli.js edit compra-001 purchaseDate 2026-11-02 warrantyDays 180
 ```
 
-Campos permitidos: `product`, `seller`, `purchaseDate`, `warrantyDays`, `priceCents` e `receiptNote`. O identificador (`id`) não pode ser alterado. Campos inválidos, números fora do limite, datas inexistentes e identificadores ausentes causam erro **sem gravar alterações** no JSON local. Valores monetários permanecem em centavos.
+Campos permitidos: `product`, `seller`, `purchaseDate`, `warrantyDays`, `priceCents` e `receiptNote`. O identificador (`id`) não pode ser alterado. Assim como em `show`, `edit` e `remove` ignoram espaços nas pontas do ID, mas distinguem maiúsculas de minúsculas. Campos inválidos, números fora do limite, datas inexistentes e identificadores ausentes causam erro **sem gravar alterações** no JSON local. Valores monetários permanecem em centavos.
 
 Ao informar vários pares no mesmo comando, o catálogo só grava a compra
 depois de validar todos os campos juntos. Se um par faltar ou um campo

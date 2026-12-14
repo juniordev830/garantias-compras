@@ -221,3 +221,33 @@ test('catálogo com UTF-8 inválido não é interpretado nem regravado pela CLI'
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('show, edit e remove tratam espaços no ID sem ignorar maiúsculas', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'gx-warranty-id-'));
+  const filename = join(directory, 'catalog.json');
+  try {
+    for (const id of ['Monitor-1', 'monitor-1']) {
+      const result = cli(filename, 'add', id, 'Tela fictícia', 'Loja A', '2026-10-01', '90', '1000');
+      assert.equal(result.status, 0, result.stderr);
+    }
+    const before = readFileSync(filename, 'utf8');
+    const show = cli(filename, 'show', ' Monitor-1 ');
+    assert.equal(show.status, 0, show.stderr);
+    assert.equal(readFileSync(filename, 'utf8'), before);
+
+    const edit = cli(filename, 'edit', ' Monitor-1 ', 'priceCents', '1250');
+    assert.equal(edit.status, 0, edit.stderr);
+    assert.match(edit.stdout, /Compra atualizada: Monitor-1 /);
+    const after = JSON.parse(readFileSync(filename, 'utf8')).purchases;
+    assert.deepEqual(after.map(({ id, priceCents }) => [id, priceCents]), [
+      ['Monitor-1', 1250], ['monitor-1', 1000],
+    ]);
+
+    const remove = cli(filename, 'remove', ' Monitor-1 ');
+    assert.equal(remove.status, 0, remove.stderr);
+    assert.match(remove.stdout, /Compra removida: Monitor-1\n/);
+    assert.deepEqual(JSON.parse(readFileSync(filename, 'utf8')).purchases, [after[1]]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
