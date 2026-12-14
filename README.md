@@ -202,3 +202,10 @@ como espaços para manter uma compra por linha.
 A consulta usa os cadastros atuais, não restaura o histórico de edições.
 O JSON não é alterado, e o CSV não inclui notas de comprovantes.
 Veja a [especificação](docs/specs/001-data-de-referencia.md).
+
+
+Para usar o resumo em scripts, acrescente `--json` ao comando `summary`.
+A saída usa os mesmos filtros do resumo em texto e inclui contagens, investimento
+total em centavos (`totalPriceCents`) e o próximo vencimento (`nextExpiration`,
+ou `null` se não houver), sem nomes de produtos, lojas ou notas. A consulta não
+altera o catálogo. Sem `--json`, a saída continua em texto.
