@@ -87,6 +87,10 @@ Para exportar sem a coluna `vendedor`, acrescente `--sem-vendedor` a
 O arquivo ainda pode conter informações sensíveis nas outras colunas; confira
 antes de compartilhá-lo.
 
+Use `--sem-valor` para omitir a coluna `valor_centavos`. Pode ser combinado com
+`--sem-vendedor` para compartilhar prazos sem preço nem vendedor. As opções
+não alteram o catálogo ou o CSV padrão.
+
 ## Onde os dados ficam
 
 Por padrão, o catálogo é armazenado em:

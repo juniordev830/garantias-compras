@@ -22,7 +22,9 @@ function csvField(value) {
  */
 export function exportWarrantiesCsv(entries, options = {}) {
   const items = listWarranties(entries, options);
-  const columns = options.omitSeller ? COLUMNS.filter(([label]) => label !== 'vendedor') : COLUMNS;
+  const columns = COLUMNS.filter(([label]) =>
+    !(options.omitSeller && label === 'vendedor') &&
+    !(options.omitPrice && label === 'valor_centavos'));
   const rows = [
     columns.map(([label]) => label),
     ...items.map((entry) => columns.map(([, key]) => entry[key])),
