@@ -27,23 +27,34 @@ npm test
 node src/cli.js help
 ```
 
-Exemplo com **dados fictícios**:
+Exemplo com **dados fictícios**, em Bash (Linux, macOS, WSL ou Git Bash).
+A demonstração usa um catálogo temporário para não gravar no seu catálogo
+real, mesmo que você já tenha configurado outro caminho:
 
 ```bash
-node src/cli.js add compra-001 "Teclado sem fio" "Loja Exemplo" 2026-11-01 365 15990 "Recibo salvo localmente"
-node src/cli.js add compra-002 "Mouse USB" "Loja Exemplo" 2026-10-01 90 4990
-node src/cli.js list
-node src/cli.js edit compra-001 product "Teclado sem fio compacto"
-node src/cli.js edit compra-001 priceCents 14990
-node src/cli.js list expiring
-node src/cli.js list all Teclado
-node src/cli.js show compra-001 --as-of 2026-11-25
-node src/cli.js expiring 60
-node src/cli.js expiring 60 --by-day
-node src/cli.js summary
-node src/cli.js export-csv > garantias.csv
-node src/cli.js remove compra-002
+(
+  set -e
+  demo="$(mktemp -d)"
+  export GX_WARRANTY_CATALOG="$demo/compras.json"
+
+  node src/cli.js add compra-001 "Teclado sem fio" "Loja Exemplo" 2026-11-01 365 15990 "Recibo fictício"
+  node src/cli.js add compra-002 "Mouse USB" "Loja Exemplo" 2026-10-01 90 4990
+  node src/cli.js list --as-of 2026-11-25
+  node src/cli.js edit compra-001 product "Teclado sem fio compacto" priceCents 14990
+  node src/cli.js show compra-001 --as-of 2026-11-25
+  node src/cli.js expiring 60 --as-of 2026-11-25 --by-day
+  node src/cli.js summary --as-of 2026-11-25
+  node src/cli.js export-csv --as-of 2026-11-25 > "$demo/garantias.csv"
+  node src/cli.js remove compra-002
+  printf 'Arquivos da demonstração: %s\n' "$demo"
+)
 ```
+
+A listagem mostra duas compras, com o mouse vencendo primeiro. Após a
+edição, `show` exibe o teclado compacto com valor de 14990 centavos.
+O resumo por dia mostra só um vencimento na janela, em 2026-12-30.
+A data fixa torna o exemplo repetível. No fim, o comando imprime o local
+dos arquivos fictícios; a variável não fica definida na sessão externa.
 
 O valor `15990` representa **R$ 159,90** (centavos), evitando erros de digitação com vírgula e ponto. Datas seguem `AAAA-MM-DD` e prazos são dias corridos, até dez anos (3650 dias). Um cadastro novo ou uma alteração de data ou prazo não pode produzir um vencimento depois de `9999-12-31`. Registros antigos continuam acessíveis e podem ter o prazo corrigido sem alterar os demais registros.
 
@@ -153,7 +164,7 @@ Ainda não definida.
 ## Documentação para manutenção
 
 O [guia de validação](docs/GUIA_DE_VALIDACAO.md) contém testes de regressão, pontos críticos e critérios para revisar a próxima alteração.
-\nA função de compatibilidade `daysUntilWarrantyExpires` exige uma data atual válida (`Date`) e rejeita resultados que ultrapassariam os limites de data do JavaScript, em vez de devolver um prazo inválido.\n
+A função de compatibilidade `daysUntilWarrantyExpires` exige uma data atual válida (`Date`) e rejeita resultados que ultrapassariam os limites de data do JavaScript, em vez de devolver um prazo inválido.
 Os campos `id`, `product` e `seller` devem ser strings; `receiptNote` pode ser omitido, mas, quando presente, também deve ser texto. Objetos e arrays não são mais convertidos silenciosamente para valores como `[object Object]`.
 
 ## Código e roteiro de estudo
