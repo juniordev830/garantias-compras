@@ -89,7 +89,9 @@ antes de compartilhá-lo.
 
 Use `--sem-valor` para omitir a coluna `valor_centavos`. Pode ser combinado com
 `--sem-vendedor` para compartilhar prazos sem preço nem vendedor. As opções
-não alteram o catálogo ou o CSV padrão.
+não alteram o catálogo ou o CSV padrão. Se uma coluna incluída contiver um
+escape JSON com Unicode incompleto, a exportação retorna erro sem emitir
+uma planilha parcial nem alterar o arquivo original.
 
 ## Onde os dados ficam
 

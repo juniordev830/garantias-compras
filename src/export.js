@@ -10,6 +10,9 @@ const COLUMNS = [
 
 function csvField(value) {
   if (typeof value === 'number') return String(value);
+  if (/[\uD800-\uDFFF]/u.test(String(value))) {
+    throw new RangeError('campo do CSV contém Unicode incompleto');
+  }
   // Desarma fórmulas em Excel/LibreOffice sem alterar o catálogo original.
   const safe = String(value).replace(/[\r\n\t]/g, ' ');
   const escaped = /^\s*[=+\-@]/u.test(safe) ? "'" + safe : safe;
