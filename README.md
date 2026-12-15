@@ -204,6 +204,11 @@ Uma opção desconhecida gera erro em vez de um relatório vazio.
 Na listagem detalhada, quebras de linha em produto ou vendedor aparecem
 como espaços para manter uma compra por linha.
 
+Para uma consulta retrospectiva, acrescente `--only-purchased` a `list`,
+`expiring`, `summary` ou `export-csv`. A consulta exclui compras posteriores
+à data de referência, mas inclui as feitas no próprio dia. Sem essa opção,
+as compras futuras continuam sendo exibidas de acordo com os demais filtros.
+
 A consulta usa os cadastros atuais, não restaura o histórico de edições.
 O JSON não é alterado, e o CSV não inclui notas de comprovantes.
 Veja a [especificação](docs/specs/001-data-de-referencia.md).

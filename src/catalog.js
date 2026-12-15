@@ -152,7 +152,7 @@ function searchText(value) {
 }
 
 export function listWarranties(entries, options = {}) {
-  const { today = new Date(), status = 'all', query = '', withinDays = 30 } = options;
+  const { today = new Date(), status = 'all', query = '', withinDays = 30, onlyPurchased = false } = options;
   if (!WARRANTY_STATUSES.includes(status)) {
     throw new RangeError('filtro de status inválido');
   }
@@ -166,6 +166,7 @@ export function listWarranties(entries, options = {}) {
   const catalog = validateCatalog(entries);
   const currentDay = referenceDay(today);
   return catalog
+    .filter((item) => !onlyPurchased || parseCalendarDate(item.purchaseDate) <= currentDay)
     .map((item) => {
       const result = describeWarranty(item, currentDay);
       return {
@@ -181,8 +182,8 @@ export function listWarranties(entries, options = {}) {
     .sort((a, b) => a.remainingDays - b.remainingDays || a.id.localeCompare(b.id));
 }
 
-export function summarizeWarranties(entries, today = new Date(), { status, query, withinDays } = {}) {
-  const items = listWarranties(entries, { today, status, query, withinDays });
+export function summarizeWarranties(entries, today = new Date(), { status, query, withinDays, onlyPurchased } = {}) {
+  const items = listWarranties(entries, { today, status, query, withinDays, onlyPurchased });
   const count = (status) => items.filter((item) => item.status === status).length;
   return {
     total: items.length,

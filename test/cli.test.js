@@ -458,3 +458,32 @@ test('CSV pode omitir a coluna vendedor sem alterar filtros ou o catálogo', () 
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('consultas opcionais contam somente compras já feitas na data de referência', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-cli-'));
+  const file = join(folder, 'storage.json');
+  try {
+    for (const [id, date] of [['limite', '2026-06-10'], ['futura', '2026-06-11']]) {
+      const result = runCli(file, ['add', id, 'Produto', 'Loja', date, '2', '101']);
+      assert.equal(result.status, 0, result.stderr);
+    }
+    const original = readFileSync(file);
+    const ref = ['--as-of', '2026-06-10'];
+    const prior = runCli(file, ['list', ...ref]);
+    assert.equal(prior.status, 0, prior.stderr);
+    assert.match(prior.stdout, /futura/);
+    for (const command of ['list', 'export-csv', 'expiring']) {
+      const result = runCli(file, [command, ...ref, '--only-purchased']);
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /limite/);
+      assert.doesNotMatch(result.stdout, /futura/);
+    }
+    const result = runCli(file, ['summary', ...ref, '--only-purchased', '--json']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).totalPriceCents, 101);
+    assert.equal(JSON.parse(result.stdout).total, 1);
+    assert.deepEqual(readFileSync(file), original);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
