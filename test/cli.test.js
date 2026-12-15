@@ -431,3 +431,30 @@ test('CLI shows exactly one purchase without revealing its receipt or writing fi
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('CSV pode omitir a coluna vendedor sem alterar filtros ou o catálogo', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-cli-'));
+  const file = join(folder, 'storage.json');
+  try {
+    const add = runCli(file, [
+      'add', 'item-A', 'Produto A', 'Vendedor reservado', '2026-01-01', '30', '101',
+    ]);
+    assert.equal(add.status, 0, add.stderr);
+    const original = readFileSync(file);
+    const flags = ['all', 'Produto A', '--as-of', '2026-01-02'];
+    const full = runCli(file, ['export-csv', ...flags]);
+    assert.equal(full.status, 0, full.stderr);
+    const reduced = runCli(file, ['export-csv', '--sem-vendedor', ...flags]);
+    assert.equal(reduced.status, 0, reduced.stderr);
+    assert.match(full.stdout, /Vendedor reservado/);
+    assert.equal(reduced.stdout, full.stdout.replace('"vendedor",', '').replace('"Vendedor reservado",', ''));
+    assert.deepEqual(readFileSync(file), original);
+    for (const command of [['list', '--sem-vendedor'], ['export-csv', '--sem-vendedor', '--sem-vendedor']]) {
+      const invalid = runCli(file, command);
+      assert.notEqual(invalid.status, 0);
+      assert.equal(invalid.stdout, '');
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

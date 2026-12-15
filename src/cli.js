@@ -13,7 +13,7 @@ const HELP = [
   '  node src/cli.js edit ID CAMPO VALOR [CAMPO VALOR ...]',
   '  node src/cli.js expiring [DIAS] [--as-of AAAA-MM-DD] [--by-day|--by-day-json]',
   '  node src/cli.js summary [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--json]',
-  '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS]',
+  '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--sem-vendedor]',
   '  node src/cli.js remove ID',
   '',
   'Use -- antes de uma busca que comece com --, após as opções de consulta.',
@@ -29,11 +29,12 @@ function parseInteger(value, label) {
   return parsed;
 }
 
-function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allowJson = false } = {}) {
+function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allowJson = false, allowOmitSeller = false } = {}) {
   let today;
   let byDay;
   let withinDays;
   let json = false;
+  let omitSeller = false;
   const positionals = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--') {
@@ -43,6 +44,11 @@ function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allo
     if (allowByDay && (args[i] === '--by-day' || args[i] === '--by-day-json')) {
       if (byDay) throw new RangeError('Escolha --by-day ou --by-day-json uma única vez');
       byDay = args[i];
+      continue;
+    }
+    if (allowOmitSeller && args[i] === '--sem-vendedor') {
+      if (omitSeller) throw new RangeError('Use --sem-vendedor uma única vez');
+      omitSeller = true;
       continue;
     }
     if (allowJson && args[i] === '--json') {
@@ -69,7 +75,7 @@ function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allo
     }
     today = parseCalendarDate(args[++i]);
   }
-  return { positionals, today, byDay, withinDays, json };
+  return { positionals, today, byDay, withinDays, json, omitSeller };
 }
 
 function formatMoney(cents) {
@@ -190,7 +196,9 @@ export async function run(args) {
     case 'list':
     case 'export-csv':
     case 'summary': {
-      const { positionals, today, withinDays, json } = readQueryArgs(rest, { allowWithinDays: true, allowJson: command === 'summary' });
+      const { positionals, today, withinDays, json, omitSeller } = readQueryArgs(rest, {
+        allowWithinDays: true, allowJson: command === 'summary', allowOmitSeller: command === 'export-csv',
+      });
       if (positionals.length > 2 || (command !== 'list' && positionals.length &&
           !WARRANTY_STATUSES.includes(positionals[0]))) {
         throw new RangeError('uso: ' + command + ' [status] [busca] [--as-of AAAA-MM-DD] [--within-days DIAS]');
@@ -198,7 +206,7 @@ export async function run(args) {
       const options = { status: positionals[0] || 'all', query: positionals[1] || '', today, withinDays };
       const catalog = await loadCatalog();
       if (command === 'list') display(listWarranties(catalog, options));
-      else if (command === 'export-csv') process.stdout.write(exportWarrantiesCsv(catalog, options));
+      else if (command === 'export-csv') process.stdout.write(exportWarrantiesCsv(catalog, { ...options, omitSeller }));
       else {
         const summary = summarizeWarranties(catalog, today, options);
         if (json) console.log(JSON.stringify(summary));
