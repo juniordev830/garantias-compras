@@ -449,7 +449,15 @@ test('CSV pode omitir a coluna vendedor sem alterar filtros ou o catálogo', () 
     assert.match(full.stdout, /Vendedor reservado/);
     assert.equal(reduced.stdout, full.stdout.replace('"vendedor",', '').replace('"Vendedor reservado",', ''));
     assert.deepEqual(readFileSync(file), original);
-    for (const command of [['list', '--sem-vendedor'], ['export-csv', '--sem-vendedor', '--sem-vendedor']]) {
+    const privateCsv = runCli(file, ['export-csv', '--sem-vendedor', '--sem-valor', ...flags]);
+    assert.equal(privateCsv.status, 0, privateCsv.stderr);
+    assert.equal(privateCsv.stdout, reduced.stdout.replace('"valor_centavos",', '').replace(',101,', ','));
+    const priceOnly = runCli(file, ['export-csv', '--sem-valor', ...flags]);
+    assert.equal(priceOnly.status, 0, priceOnly.stderr);
+    assert.deepEqual(readFileSync(file), original);
+    assert.match(priceOnly.stdout, /"vendedor"/);
+    assert.doesNotMatch(priceOnly.stdout, /"valor_centavos"/);
+    for (const command of [['list', '--sem-vendedor'], ['list', '--sem-valor'], ['export-csv', '--sem-valor', '--sem-valor'], ['export-csv', '--sem-vendedor', '--sem-vendedor']]) {
       const invalid = runCli(file, command);
       assert.notEqual(invalid.status, 0);
       assert.equal(invalid.stdout, '');

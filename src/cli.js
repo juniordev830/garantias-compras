@@ -13,7 +13,7 @@ const HELP = [
   '  node src/cli.js edit ID CAMPO VALOR [CAMPO VALOR ...]',
   '  node src/cli.js expiring [DIAS] [--as-of AAAA-MM-DD] [--by-day|--by-day-json]',
   '  node src/cli.js summary [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--json]',
-  '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--sem-vendedor]',
+  '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--sem-vendedor] [--sem-valor]',
   '  node src/cli.js remove ID',
   '',
   'Use --only-purchased em list, expiring, summary ou export-csv para excluir compras posteriores à data de referência.',
@@ -30,12 +30,13 @@ function parseInteger(value, label) {
   return parsed;
 }
 
-function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allowJson = false, allowOmitSeller = false, allowOnlyPurchased = false } = {}) {
+function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allowJson = false, allowCsvColumns = false, allowOnlyPurchased = false } = {}) {
   let today;
   let byDay;
   let withinDays;
   let json = false;
   let omitSeller = false;
+  let omitPrice = false;
   let onlyPurchased = false;
   const positionals = [];
   for (let i = 0; i < args.length; i++) {
@@ -53,7 +54,12 @@ function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allo
       byDay = args[i];
       continue;
     }
-    if (allowOmitSeller && args[i] === '--sem-vendedor') {
+    if (allowCsvColumns && args[i] === '--sem-valor') {
+      if (omitPrice) throw new RangeError('Use --sem-valor uma única vez');
+      omitPrice = true;
+      continue;
+    }
+    if (allowCsvColumns && args[i] === '--sem-vendedor') {
       if (omitSeller) throw new RangeError('Use --sem-vendedor uma única vez');
       omitSeller = true;
       continue;
@@ -82,7 +88,7 @@ function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allo
     }
     today = parseCalendarDate(args[++i]);
   }
-  return { positionals, today, byDay, withinDays, json, omitSeller, onlyPurchased };
+  return { positionals, today, byDay, withinDays, json, omitSeller, omitPrice, onlyPurchased };
 }
 
 function formatMoney(cents) {
@@ -203,8 +209,8 @@ export async function run(args) {
     case 'list':
     case 'export-csv':
     case 'summary': {
-      const { positionals, today, withinDays, json, omitSeller, onlyPurchased } = readQueryArgs(rest, {
-        allowWithinDays: true, allowJson: command === 'summary', allowOmitSeller: command === 'export-csv',
+      const { positionals, today, withinDays, json, omitSeller, omitPrice, onlyPurchased } = readQueryArgs(rest, {
+        allowWithinDays: true, allowJson: command === 'summary', allowCsvColumns: command === 'export-csv',
         allowOnlyPurchased: true,
       });
       if (positionals.length > 2 || (command !== 'list' && positionals.length &&
@@ -214,7 +220,7 @@ export async function run(args) {
       const options = { status: positionals[0] || 'all', query: positionals[1] || '', today, withinDays, onlyPurchased };
       const catalog = await loadCatalog();
       if (command === 'list') display(listWarranties(catalog, options));
-      else if (command === 'export-csv') process.stdout.write(exportWarrantiesCsv(catalog, { ...options, omitSeller }));
+      else if (command === 'export-csv') process.stdout.write(exportWarrantiesCsv(catalog, { ...options, omitSeller, omitPrice }));
       else {
         const summary = summarizeWarranties(catalog, today, options);
         if (json) console.log(JSON.stringify(summary));
