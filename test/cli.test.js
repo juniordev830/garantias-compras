@@ -495,3 +495,29 @@ test('consultas opcionais contam somente compras já feitas na data de referênc
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('CSV rejects incomplete characters rather than silently replacing catalog text', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-unicode-'));
+  const file = join(folder, 'storage.json');
+  try {
+    const added = runCli(file, ['add', 'item-1', 'Café ☕ 📦', 'Loja', '2026-11-02', '180', '15990']);
+    assert.equal(added.status, 0, added.stderr);
+    const valid = runCli(file, ['export-csv']);
+    assert.equal(valid.status, 0, valid.stderr);
+    assert.match(valid.stdout, /Café ☕ 📦/);
+    const catalog = JSON.parse(readFileSync(file, 'utf8'));
+    catalog.purchases[0].seller = 'Loja \ud800';
+    const original = JSON.stringify(catalog);
+    writeFileSync(file, original);
+    const broken = runCli(file, ['export-csv']);
+    assert.equal(broken.status, 1, broken.stderr);
+    assert.equal(broken.stdout, '');
+    assert.match(broken.stderr, /Unicode incompleto/);
+    const omitted = runCli(file, ['export-csv', '--sem-vendedor']);
+    assert.equal(omitted.status, 0, omitted.stderr);
+    assert.match(omitted.stdout, /Café ☕ 📦/);
+    assert.equal(readFileSync(file, 'utf8'), original);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
