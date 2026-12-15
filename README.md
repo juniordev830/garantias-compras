@@ -82,6 +82,11 @@ node src/cli.js export-csv > garantias.csv
 
 O arquivo inclui ID, produto, vendedor, data da compra, dias de garantia, preço em centavos, vencimento, dias restantes e status. O campo de anotação do comprovante não é exportado. A saída segue a ordem de vencimento, com proteção contra fórmulas em células de texto. Preserve o CSV fora do repositório, pois contém dados comerciais.
 
+Para exportar sem a coluna `vendedor`, acrescente `--sem-vendedor` a
+`export-csv`. A busca (inclusive por vendedor) e os demais filtros não mudam.
+O arquivo ainda pode conter informações sensíveis nas outras colunas; confira
+antes de compartilhá-lo.
+
 ## Onde os dados ficam
 
 Por padrão, o catálogo é armazenado em:

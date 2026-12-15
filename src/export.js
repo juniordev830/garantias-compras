@@ -2,8 +2,10 @@ import { listWarranties } from './catalog.js';
 
 // CSV para consulta local. Nunca exportar arquivos reais para um repositório público.
 const COLUMNS = [
-  'id', 'produto', 'vendedor', 'data_compra', 'garantia_dias',
-  'valor_centavos', 'vencimento', 'dias_restantes', 'status',
+  ['id', 'id'], ['produto', 'product'], ['vendedor', 'seller'],
+  ['data_compra', 'purchaseDate'], ['garantia_dias', 'warrantyDays'],
+  ['valor_centavos', 'priceCents'], ['vencimento', 'expiresAt'],
+  ['dias_restantes', 'remainingDays'], ['status', 'status'],
 ];
 
 function csvField(value) {
@@ -20,13 +22,10 @@ function csvField(value) {
  */
 export function exportWarrantiesCsv(entries, options = {}) {
   const items = listWarranties(entries, options);
+  const columns = options.omitSeller ? COLUMNS.filter(([label]) => label !== 'vendedor') : COLUMNS;
   const rows = [
-    COLUMNS,
-    ...items.map((entry) => [
-      entry.id, entry.product, entry.seller, entry.purchaseDate,
-      entry.warrantyDays, entry.priceCents, entry.expiresAt,
-      entry.remainingDays, entry.status,
-    ]),
+    columns.map(([label]) => label),
+    ...items.map((entry) => columns.map(([, key]) => entry[key])),
   ];
   return '\uFEFF' + rows.map((row) => row.map(csvField).join(',')).join('\r\n') + '\r\n';
 }
