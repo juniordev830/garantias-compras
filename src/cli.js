@@ -12,7 +12,7 @@ const HELP = [
   '  node src/cli.js show ID [--as-of AAAA-MM-DD] [--json]',
   '  node src/cli.js edit ID CAMPO VALOR [CAMPO VALOR ...]',
   '  node src/cli.js expiring [DIAS] [BUSCA] [--as-of AAAA-MM-DD] [--by-day|--by-day-json]',
-  '  node src/cli.js summary [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--json]',
+  '  node src/cli.js summary [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--json] [--sem-valor]',
   '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--sem-vendedor] [--sem-valor]',
   '  node src/cli.js remove ID',
   '',
@@ -30,7 +30,7 @@ function parseInteger(value, label) {
   return parsed;
 }
 
-function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allowJson = false, allowCsvColumns = false, allowOnlyPurchased = false } = {}) {
+function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allowJson = false, allowCsvColumns = false, allowOmitPrice = allowCsvColumns, allowOnlyPurchased = false } = {}) {
   let today;
   let byDay;
   let withinDays;
@@ -54,7 +54,7 @@ function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allo
       byDay = args[i];
       continue;
     }
-    if (allowCsvColumns && args[i] === '--sem-valor') {
+    if (allowOmitPrice && args[i] === '--sem-valor') {
       if (omitPrice) throw new RangeError('Use --sem-valor uma única vez');
       omitPrice = true;
       continue;
@@ -138,7 +138,7 @@ function displaySummary(summary) {
   console.log('Ativas: ' + summary.active);
   console.log('Vencendo: ' + summary.expiring);
   console.log('Vencidas: ' + summary.expired);
-  console.log('Investimento: R$ ' + formatMoney(summary.totalPriceCents));
+  if (summary.totalPriceCents !== undefined) console.log('Investimento: R$ ' + formatMoney(summary.totalPriceCents));
   console.log('Próximo vencimento: ' + (summary.nextExpiration || 'nenhum'));
 }
 
@@ -218,7 +218,7 @@ export async function run(args) {
     case 'export-csv':
     case 'summary': {
       const { positionals, today, withinDays, json, omitSeller, omitPrice, onlyPurchased } = readQueryArgs(rest, {
-        allowWithinDays: true, allowJson: command === 'summary', allowCsvColumns: command === 'export-csv',
+        allowWithinDays: true, allowJson: command === 'summary', allowCsvColumns: command === 'export-csv', allowOmitPrice: command !== 'list',
         allowOnlyPurchased: true,
       });
       if (positionals.length > 2 || (command !== 'list' && positionals.length &&
@@ -231,6 +231,7 @@ export async function run(args) {
       else if (command === 'export-csv') process.stdout.write(exportWarrantiesCsv(catalog, { ...options, omitSeller, omitPrice }));
       else {
         const summary = summarizeWarranties(catalog, today, options);
+        if (omitPrice) delete summary.totalPriceCents;
         if (json) console.log(JSON.stringify(summary));
         else displaySummary(summary);
       }
