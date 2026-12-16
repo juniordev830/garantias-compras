@@ -41,7 +41,7 @@ real, mesmo que você já tenha configurado outro caminho:
   node src/cli.js add compra-002 "Mouse USB" "Loja Exemplo" 2026-10-01 90 4990
   node src/cli.js list --as-of 2026-11-25
   node src/cli.js edit compra-001 product "Teclado sem fio compacto" priceCents 14990
-  node src/cli.js show compra-001 --as-of 2026-11-25
+  node src/cli.js show compra-001 --as-of 2026-11-25 --json
   node src/cli.js expiring 60 --as-of 2026-11-25 --by-day
   node src/cli.js summary --as-of 2026-11-25
   node src/cli.js export-csv --as-of 2026-11-25 > "$demo/garantias.csv"
@@ -68,6 +68,12 @@ sem editar o catálogo. O ID deve corresponder por inteiro, com maiúsculas e
 minúsculas preservadas. A saída mostra a data da compra, o prazo original em
 dias (`garantia`), vencimento, dias restantes, status e preço, mas não inclui a
 anotação do comprovante. Use `--as-of` para avaliar a garantia em outra data.
+
+Para ler a mesma compra em um script, use `--json`. No catálogo de demonstração
+acima, execute `node src/cli.js show compra-001 --as-of 2026-11-25 --json` com
+`GX_WARRANTY_CATALOG` apontando para o arquivo de teste. O JSON usa
+`priceCents` como inteiro e não inclui a anotação do comprovante. O
+produto, o vendedor e o preço ainda são visíveis; não publique a saída real.
 
 ## Editar uma compra existente
 
