@@ -11,7 +11,7 @@ const HELP = [
   '  node src/cli.js list [all|valid|expiring|expired] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS]',
   '  node src/cli.js show ID [--as-of AAAA-MM-DD]',
   '  node src/cli.js edit ID CAMPO VALOR [CAMPO VALOR ...]',
-  '  node src/cli.js expiring [DIAS] [--as-of AAAA-MM-DD] [--by-day|--by-day-json]',
+  '  node src/cli.js expiring [DIAS] [BUSCA] [--as-of AAAA-MM-DD] [--by-day|--by-day-json]',
   '  node src/cli.js summary [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--json]',
   '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--sem-vendedor] [--sem-valor]',
   '  node src/cli.js remove ID',
@@ -230,12 +230,13 @@ export async function run(args) {
     }
     case 'expiring': {
       const { positionals, today, byDay, onlyPurchased } = readQueryArgs(rest, { allowByDay: true, allowOnlyPurchased: true });
-      if (positionals.length > 1) {
-        throw new RangeError('uso: expiring [dias] [--as-of AAAA-MM-DD] [--by-day|--by-day-json]');
+      if (positionals.length > 2) {
+        throw new RangeError('uso: expiring [dias] [busca] [--as-of AAAA-MM-DD] [--by-day|--by-day-json]');
       }
       const withinDays = positionals.length ? parseInteger(positionals[0], 'dias') : 30;
       const items = listWarranties(await loadCatalog(), {
         status: 'expiring',
+        query: positionals[1] ?? '',
         withinDays,
         today, onlyPurchased,
       });
