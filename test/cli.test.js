@@ -561,3 +561,28 @@ test('expiring filters before grouping without disclosing purchase details', () 
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('show can return a single warranty as JSON without the receipt note', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-show-json-'));
+  const file = join(folder, 'storage.json');
+  try {
+    const add = runCli(file, ['add', 'a', 'Produto fictício', 'Loja fictícia', '2026-11-02', '30', '15990', 'Nota fictícia']);
+    assert.equal(add.status, 0, add.stderr);
+    const before = readFileSync(file);
+    const result = runCli(file, ['show', 'a', '--json', '--as-of', '2026-12-01']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), {
+      id: 'a', product: 'Produto fictício', seller: 'Loja fictícia',
+      purchaseDate: '2026-11-02', warrantyDays: 30, priceCents: 15990,
+      expiresAt: '2026-12-02', remainingDays: 1, status: 'expiring',
+    });
+    for (const args of [['show', 'a', '--json', '--json'], ['show', 'missing', '--json']]) {
+      const result = runCli(file, args);
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, '');
+    }
+    assert.deepEqual(readFileSync(file), before);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

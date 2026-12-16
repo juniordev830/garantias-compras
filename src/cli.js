@@ -9,7 +9,7 @@ const HELP = [
   'Garantias e Compras — uso:',
   '  node src/cli.js add ID PRODUTO VENDEDOR AAAA-MM-DD DIAS PRECO-CENTAVOS [NOTA]',
   '  node src/cli.js list [all|valid|expiring|expired] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS]',
-  '  node src/cli.js show ID [--as-of AAAA-MM-DD]',
+  '  node src/cli.js show ID [--as-of AAAA-MM-DD] [--json]',
   '  node src/cli.js edit ID CAMPO VALOR [CAMPO VALOR ...]',
   '  node src/cli.js expiring [DIAS] [BUSCA] [--as-of AAAA-MM-DD] [--by-day|--by-day-json]',
   '  node src/cli.js summary [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--json]',
@@ -196,14 +196,22 @@ export async function run(args) {
       return;
     }
     case 'show': {
-      const { positionals, today } = readQueryArgs(rest);
+      const { positionals, today, json } = readQueryArgs(rest, { allowJson: true });
       if (positionals.length !== 1) {
-        throw new RangeError('uso: show ID [--as-of AAAA-MM-DD]');
+        throw new RangeError('uso: show ID [--as-of AAAA-MM-DD] [--json]');
       }
       const id = parsePurchaseId(positionals[0]);
       const purchase = (await loadCatalog()).find((item) => item.id === id);
       if (!purchase) throw new RangeError('compra não encontrada: ' + id);
-      display([getWarranty(purchase, today)], { showPurchaseDetails: true });
+      const warranty = getWarranty(purchase, today);
+      if (json) {
+        const { id, product, seller, purchaseDate, warrantyDays, priceCents,
+          expiresAt, remainingDays, status } = warranty;
+        console.log(JSON.stringify({ id, product, seller, purchaseDate, warrantyDays, priceCents,
+          expiresAt, remainingDays, status }));
+      } else {
+        display([warranty], { showPurchaseDetails: true });
+      }
       return;
     }
     case 'list':
