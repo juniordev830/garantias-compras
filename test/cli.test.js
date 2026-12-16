@@ -521,3 +521,21 @@ test('CSV rejects incomplete characters rather than silently replacing catalog t
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('expiring validates the window before reading the local catalog', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-window-cli-'));
+  const file = join(folder, 'storage.json');
+  const original = '{catálogo incompleto';
+  try {
+    writeFileSync(file, original);
+    for (const days of ['', 'abc', '9007199254740992']) {
+      const result = runCli(file, ['expiring', days, '--by-day-json']);
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, '');
+      assert.match(result.stderr, /dias (deve ser inteiro não negativo|fora do limite)/);
+    }
+    assert.equal(readFileSync(file, 'utf8'), original);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
