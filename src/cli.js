@@ -233,9 +233,10 @@ export async function run(args) {
       if (positionals.length > 1) {
         throw new RangeError('uso: expiring [dias] [--as-of AAAA-MM-DD] [--by-day|--by-day-json]');
       }
+      const withinDays = positionals.length ? parseInteger(positionals[0], 'dias') : 30;
       const items = listWarranties(await loadCatalog(), {
         status: 'expiring',
-        withinDays: positionals[0] ? parseInteger(positionals[0], 'dias') : 30,
+        withinDays,
         today, onlyPurchased,
       });
       if (byDay) displayExpirationsByDay(items, byDay);

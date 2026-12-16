@@ -58,6 +58,9 @@ dos arquivos fictícios; a variável não fica definida na sessão externa.
 
 O valor `15990` representa **R$ 159,90** (centavos), evitando erros de digitação com vírgula e ponto. Datas seguem `AAAA-MM-DD` e prazos são dias corridos, até dez anos (3650 dias). Um cadastro novo ou uma alteração de data ou prazo não pode produzir um vencimento depois de `9999-12-31`. Registros antigos continuam acessíveis e podem ter o prazo corrigido sem alterar os demais registros.
 
+Em `expiring [DIAS]`, omita `DIAS` para usar 30 dias. Um argumento vazio
+ou inválido é rejeitado antes de ler o catálogo.
+
 ## Consultar uma compra pelo ID
 
 Use `node src/cli.js show ID [--as-of AAAA-MM-DD]` para consultar uma compra
