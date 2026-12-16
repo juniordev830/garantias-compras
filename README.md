@@ -61,6 +61,11 @@ O valor `15990` representa **R$ 159,90** (centavos), evitando erros de digitaç�
 Em `expiring [DIAS]`, omita `DIAS` para usar 30 dias. Um argumento vazio
 ou inválido é rejeitado antes de ler o catálogo.
 
+
+Acrescente `--sem-valor` a `summary` para compartilhar contagens e o próximo
+vencimento sem o total investido. Funciona tanto em texto como com `--json`
+e não altera o cadastro.
+
 ## Consultar uma compra pelo ID
 
 Use `node src/cli.js show ID [--as-of AAAA-MM-DD]` para consultar uma compra

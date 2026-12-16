@@ -327,6 +327,19 @@ test('summary reports counts and cents only for the same selection as list and C
       total: 2, active: 2, expiring: 2, expired: 0,
       totalPriceCents: 303, nextExpiration: '2030-01-01',
     });
+    const textWithoutPrice = runCli(file, ['summary', ...filters, '--sem-valor']);
+    assert.equal(textWithoutPrice.status, 0, textWithoutPrice.stderr);
+    assert.equal(textWithoutPrice.stdout, result.stdout.replace('Investimento: R$ 3.03\n', ''));
+    const jsonWithoutPrice = runCli(file, ['summary', ...filters, '--json', '--sem-valor']);
+    assert.equal(jsonWithoutPrice.status, 0, jsonWithoutPrice.stderr);
+    assert.deepEqual(JSON.parse(jsonWithoutPrice.stdout), {
+      total: 2, active: 2, expiring: 2, expired: 0, nextExpiration: '2030-01-01',
+    });
+    for (const extra of [['summary', '--sem-valor', '--sem-valor'], ['list', '--sem-valor']]) {
+      const invalid = runCli(file, extra);
+      assert.equal(invalid.status, 1);
+      assert.equal(invalid.stdout, '');
+    }
     for (const args of [['summary', '--json', '--json'], ['list', '--json'], ['export-csv', '--json']]) {
       const invalid = runCli(file, args);
       assert.equal(invalid.status, 1);
