@@ -187,6 +187,10 @@ Para usar a contagem em scripts, execute
 A saída contém apenas `vencimento` e `quantidade` para cada dia com garantias,
 sem nomes, valores ou notas. Sem vencimentos na janela, retorna `[]`.
 Use apenas uma das opções `--by-day` ou `--by-day-json` por consulta.
+Para restringir antes de agrupar, informe os dias e uma busca por produto,
+vendedor ou ID, por exemplo:
+`node src/cli.js expiring 30 teclado --as-of 2026-12-01 --by-day-json`.
+O JSON mantém só a data de vencimento e a quantidade das compras compatíveis.
 
 Você pode aplicar ao CSV os mesmos filtros de status e busca da listagem:
 

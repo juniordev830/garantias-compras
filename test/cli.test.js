@@ -539,3 +539,25 @@ test('expiring validates the window before reading the local catalog', () => {
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('expiring filters before grouping without disclosing purchase details', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-expiring-search-'));
+  const file = join(folder, 'storage.json');
+  try {
+    for (const [id, product] of [['first', 'Câmera compacta'], ['second', 'Teclado']]) {
+      const added = runCli(file, ['add', id, product, 'Loja Fictícia', '2026-11-01', '30', '100']);
+      assert.equal(added.status, 0, added.stderr);
+    }
+    const original = readFileSync(file);
+    const base = ['--as-of', '2026-11-25'];
+    const filtered = runCli(file, ['expiring', '30', 'CA\u0302MERA', ...base, '--by-day-json']);
+    assert.equal(filtered.status, 0, filtered.stderr);
+    assert.deepEqual(JSON.parse(filtered.stdout), [{ vencimento: '2026-12-01', quantidade: 1 }]);
+    const unfiltered = runCli(file, ['expiring', ...base, '--by-day-json']);
+    assert.equal(unfiltered.status, 0, unfiltered.stderr);
+    assert.deepEqual(JSON.parse(unfiltered.stdout), [{ vencimento: '2026-12-01', quantidade: 2 }]);
+    assert.deepEqual(readFileSync(file), original);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
