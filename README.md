@@ -20,6 +20,26 @@ Organizador local em **Node.js 20+**, sem dependências externas, para cadastrar
 
 **Limitações:** não faz upload de comprovantes, não envia notificações e não possui interface gráfica. O campo `receiptNote` registra somente uma anotação textual; nenhum documento é anexado. Este é um MVP de uso pessoal, não um serviço de nuvem.
 
+## Arquitetura e fluxo local
+
+```mermaid
+flowchart TD
+    user["Pessoa no terminal"] --> cli["CLI: comandos e opções"]
+    cli -->|"consulta ou altera"| storage["Armazenamento local"]
+    storage <-->|"lê e grava"| json["Catálogo JSON"]
+    storage -->|"valida"| catalog["Regras do catálogo"]
+    cli -->|"opera e consulta"| catalog
+    catalog -->|"calcula prazos"| warranty["Datas de garantia"]
+    cli -->|"export-csv"| csv["Exportação CSV"]
+    csv -->|"lista compras filtradas"| catalog
+```
+
+A [CLI](src/cli.js) usa a camada de [armazenamento](src/storage.js) para ler o JSON
+e gravar alterações sob trava, via arquivo temporário. As [regras do catálogo](src/catalog.js)
+validam, filtram e resumem os registros usando o [cálculo de prazos](src/warranty.js).
+O [exportador](src/export.js) reaproveita a listagem filtrada e devolve CSV ao terminal,
+sem modificar o catálogo. Todo o fluxo é local, sem servidor.
+
 ## Executar
 
 ```bash
