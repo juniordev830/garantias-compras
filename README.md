@@ -22,29 +22,33 @@ Organizador local em **Node.js 20+**, sem dependências externas, para cadastrar
 
 ## Arquitetura e fluxo local
 
+<!-- mapa-arquitetura: referencia-2026-12-17 -->
 ```mermaid
 flowchart TD
-    user(["Pessoa no terminal"])
-    subgraph interaction ["INTERFACE E EXPORTAÇÃO"]
-        cli("Comandos e opções<br/>src/cli.js")
-        csv("Exportação<br/>src/export.js")
-        cli -->|"executa export-csv"| csv
+    subgraph MAPA["Fluxo do projeto"]
+        user(["Pessoa no terminal"])
+        subgraph interaction ["INTERFACE E EXPORTAÇÃO"]
+            cli("Comandos e opções<br/>src/cli.js")
+            csv("Exportação<br/>src/export.js")
+            cli -->|"executa export-csv"| csv
+        end
+        subgraph rules ["REGRAS E PRAZOS"]
+            catalog("Regras do catálogo<br/>src/catalog.js")
+            warranty("Datas de garantia<br/>src/warranty.js")
+            catalog -->|"calcula prazos"| warranty
+        end
+        subgraph data ["PERSISTÊNCIA LOCAL"]
+            storage("Leitura e atualização com bloqueio<br/>src/storage.js")
+            json[("Catálogo local<br/>JSON")]
+            storage -->|"lê e substitui o catálogo"| json
+        end
+        user -->|"envia comando"| cli
+        cli -->|"consulta ou altera"| storage
+        storage -->|"valida registros"| catalog
+        cli -->|"opera e consulta"| catalog
+        csv -->|"lista compras filtradas"| catalog
     end
-    subgraph rules ["REGRAS E PRAZOS"]
-        catalog("Regras do catálogo<br/>src/catalog.js")
-        warranty("Datas de garantia<br/>src/warranty.js")
-        catalog -->|"calcula prazos"| warranty
-    end
-    subgraph data ["PERSISTÊNCIA LOCAL"]
-        storage("Leitura e gravação<br/>src/storage.js")
-        json[("Catálogo local<br/>JSON")]
-        storage <-->|"lê e grava"| json
-    end
-    user -->|"envia comando"| cli
-    cli -->|"consulta ou altera"| storage
-    storage -->|"valida registros"| catalog
-    cli -->|"opera e consulta"| catalog
-    csv -->|"lista compras filtradas"| catalog
+
     classDef blue fill:#f0f4ff,stroke:#5975a2,color:#17243b
     classDef green fill:#effbf4,stroke:#537b66,color:#17243b
     classDef peach fill:#fff6eb,stroke:#95664c,color:#17243b
@@ -56,7 +60,7 @@ flowchart TD
     style interaction fill:#dce7fa,stroke:#5975a2,color:#17243b,rx:12px,ry:12px
     style rules fill:#dceee5,stroke:#537b66,color:#17243b,rx:12px,ry:12px
     style data fill:#f5e6d9,stroke:#95664c,color:#17243b,rx:12px,ry:12px
-    linkStyle default stroke:#78638e,stroke-width:1.5px
+    style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642,rx:14,ry:14
 ```
 
 A [CLI](src/cli.js) usa a camada de [armazenamento](src/storage.js) para ler o JSON
