@@ -65,7 +65,8 @@ export function validateCatalog(entries) {
     throw new RangeError('catálogo deve ser uma lista com até 5000 itens');
   }
   const seen = new Set();
-  return entries.map((entry) => {
+  // Validate every position, including missing elements in arrays built by callers.
+  return Array.from(entries, (entry) => {
     const item = validatePurchase(entry);
     if (seen.has(item.id)) throw new RangeError('id de compra duplicado: ' + item.id);
     seen.add(item.id);

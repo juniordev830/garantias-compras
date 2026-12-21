@@ -153,3 +153,18 @@ test('all reports reject invalid reference dates even with no records', () => {
   assert.equal(summarizeWarranties([], TODAY).total, 0);
   assert.equal(exportWarrantiesCsv([], { today: TODAY }).trim().split('\r\n').length, 1);
 });
+
+test('rejects missing positions in a programmatically constructed catalog', () => {
+  const sparse = [item()];
+  sparse[2] = item({ id: 'second' });
+  for (const operation of [
+    () => validateCatalog(sparse),
+    () => addPurchase(sparse, item({ id: 'third' })),
+    () => updatePurchase(sparse, 'second', { priceCents: 200 }),
+    () => listWarranties(sparse, { today: TODAY }),
+  ]) {
+    assert.throws(operation, /compra deve ser um objeto/u);
+  }
+  assert.equal(1 in sparse, false);
+  assert.equal(sparse[2].priceCents, base.priceCents);
+});

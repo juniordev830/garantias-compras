@@ -202,7 +202,7 @@ console.log(listWarranties(catalog));
 console.log(summarizeWarranties(catalog));
 ```
 
-Funções de mutação retornam **novos arrays**, sem alterar a lista original. A compatibilidade da função antiga `daysUntilWarrantyExpires` foi mantida.
+Funções de mutação retornam **novos arrays**, sem alterar a lista original. A API rejeita listas com posições vazias: passe uma lista de compras sem lacunas. A compatibilidade da função antiga `daysUntilWarrantyExpires` foi mantida.
 
 ## Qualidade
 
