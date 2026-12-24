@@ -2,7 +2,7 @@
 import { pathToFileURL } from 'node:url';
 import { addPurchase, updatePurchase, listWarranties, removePurchase, summarizeWarranties,
   getWarranty, parseCalendarDate, parsePurchaseId, WARRANTY_STATUSES } from './catalog.js';
-import { loadCatalog, updateCatalog, validateStoredCatalog } from './storage.js';
+import { loadCatalog, updateCatalog, validateStoredCatalog, backupCatalog } from './storage.js';
 import { exportWarrantiesCsv } from './export.js';
 import { readReceipt, extractReceipt } from './receipt.js';
 
@@ -17,6 +17,7 @@ const HELP = [
   '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--sem-vendedor] [--sem-valor]',
   '  node src/cli.js remove ID',
   '  node src/cli.js validate',
+  '  node src/cli.js backup DESTINO',
   '  node src/cli.js attach ID ARQUIVO',
   '  node src/cli.js extract-receipt ID DESTINO',
   '  node src/cli.js detach ID',
@@ -155,6 +156,16 @@ export async function run(args) {
   }
 
   switch (command) {
+    case 'backup': {
+      if (rest.length !== 1) throw new RangeError('uso: backup DESTINO');
+      try {
+        await backupCatalog(rest[0]);
+      } catch {
+        throw new Error('backup recusado; confira o catálogo e indique destino inexistente em pasta local existente');
+      }
+      console.log('Backup completo; catálogo original preservado.');
+      return;
+    }
     case 'validate': {
       if (rest.length !== 0) throw new RangeError('uso: validate');
       try {
@@ -315,7 +326,7 @@ export async function run(args) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   run(process.argv.slice(2)).catch((error) => {
-    console.error('Erro: ' + error.message);
+    console.error('Erro: ' + (error.code ? 'falha de acesso a arquivo' : error.message));
     process.exitCode = 1;
   });
 }

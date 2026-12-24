@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { open, writeFile, rename, mkdir, unlink, rmdir } from 'node:fs/promises';
+import { open, rename, mkdir, unlink, rmdir, lstat, link } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -13,10 +13,21 @@ export function defaultCatalogPath() {
     join(homedir(), '.gx-garantias', 'compras.json');
 }
 
-async function readCatalog(filename, { rejectUnknownFields = false, requireExisting = false } = {}) {
+async function readCatalog(filename, { rejectUnknownFields = false, requireExisting = false, snapshot = false } = {}) {
   let file;
   try {
-    file = await open(filename, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+    const before = await lstat(filename);
+    if (!before.isFile()) throw new RangeError('catálogo deve ser um arquivo regular');
+    file = await open(filename, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0));
+    try {
+      const actual = await file.stat();
+      if (!actual.isFile() || actual.dev !== before.dev || actual.ino !== before.ino) {
+        throw new RangeError('catálogo alterado durante abertura');
+      }
+    } catch (error) {
+      await file.close();
+      throw error;
+    }
   } catch (error) {
     if (error.code === 'ENOENT' && !requireExisting) return [];
     throw error;
@@ -58,7 +69,7 @@ async function readCatalog(filename, { rejectUnknownFields = false, requireExist
   )) {
     throw new RangeError('catálogo contém campos desconhecidos; nenhuma alteração gravada');
   }
-  return purchases;
+  return snapshot ? buffer.subarray(0, size) : purchases;
 }
 
 export async function loadCatalog(filename = defaultCatalogPath()) {
@@ -77,12 +88,25 @@ export async function saveCatalog(entries, filename = defaultCatalogPath()) {
     throw new RangeError('catálogo ultrapassa limite de 1 MB');
   }
   await mkdir(dirname(filename), { recursive: true, mode: 0o700 });
-  const temp = join(dirname(filename), '.warranty-' + randomUUID() + '.tmp');
   try {
-    await writeFile(temp, data, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    if (!(await lstat(filename)).isFile()) throw new RangeError('catálogo deve ser um arquivo regular');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  const temp = join(dirname(filename), '.warranty-' + randomUUID() + '.tmp');
+  let created = false;
+  try {
+    const file = await open(temp, 'wx', 0o600);
+    created = true;
+    try {
+      await file.writeFile(data, 'utf8');
+      await file.sync();
+    } finally {
+      await file.close();
+    }
     await rename(temp, filename);
   } catch (error) {
-    await unlink(temp).catch(() => {});
+    if (created) await unlink(temp).catch(() => {});
     throw error;
   }
   return purchases.length;
@@ -108,5 +132,27 @@ export async function updateCatalog(change, filename = defaultCatalogPath()) {
     await saveCatalog(await change(entries), file);
   } finally {
     await rmdir(lock);
+  }
+}
+
+// Copy the exact validated bytes, including receipt attachments, without altering
+// the original or replacing a destination. Atomic replacement by a concurrent
+// CLI writer leaves the opened snapshot readable.
+export async function backupCatalog(destination, filename = defaultCatalogPath()) {
+  const bytes = await readCatalog(filename, { requireExisting: true, snapshot: true });
+  const temporary = join(dirname(destination), '.backup-' + randomUUID() + '.tmp');
+  let created = false;
+  try {
+    const file = await open(temporary, 'wx', 0o600);
+    created = true;
+    try {
+      await file.writeFile(bytes);
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    await link(temporary, destination);
+  } finally {
+    if (created) await unlink(temporary);
   }
 }
