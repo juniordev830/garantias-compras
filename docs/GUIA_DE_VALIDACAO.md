@@ -32,3 +32,14 @@ Manter cálculo isolado e testado antes de acrescentar avisos automáticos, anex
 ## Comprovantes locais
 
 Execute `node --test test/receipt-cli.test.js` e a suíte completa. Os testes usam arquivos fictícios temporários e validam anexo de bytes, edição preservando anexo, extração exclusiva, recusa de links e arquivos não regulares, limites individual e global, SHA-256, remoção explícita e privacidade dos relatórios. Uma falha não altera o catálogo anterior. Nenhum arquivo é executado ou interpretado. Backups contêm os anexos em claro; não há autenticação nem criptografia.
+
+## Backup local
+
+`node --test test/backup-cli.test.js` valida cópia exata com comprovante
+fictício, recuperação por apontamento do catálogo, recusa de destino existente,
+catálogo ausente ou corrompido e links no componente final. O backup não
+substitui o arquivo original. Em POSIX, arquivos novos usam 0600; catálogos
+e cópias antigas devem ter suas permissões revisadas pelo proprietário.
+O armazenamento permanece em claro. Execute também
+`python3 scripts/verify-package.py` para validar o candidato isolado e
+`node scripts/benchmark.mjs` para obter medições locais.

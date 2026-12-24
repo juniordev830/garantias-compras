@@ -45,6 +45,8 @@ flowchart TD
             storage("Leitura e atualização com bloqueio<br/>src/storage.js")
             json[("Catálogo local<br/>JSON")]
             storage <-->|"lê e substitui"| json
+            backup[("Cópia validada JSON")]
+            storage -->|"backup exclusivo"| backup
         end
         user -->|"envia comando"| cli
         cli -->|"consulta ou altera"| storage
@@ -60,7 +62,7 @@ flowchart TD
     classDef rose fill:#fff1f7,stroke:#975d80,color:#17243b
     class cli,csv,receipt blue
     class catalog,warranty green
-    class storage,json peach
+    class storage,json,backup peach
     class user rose
     style interaction fill:#dce7fa,stroke:#5975a2,color:#17243b,rx:12px,ry:12px
     style rules fill:#dceee5,stroke:#537b66,color:#17243b,rx:12px,ry:12px
@@ -268,6 +270,47 @@ npm test
 ```
 
 O GitHub Actions executa os testes em pushes e pull requests. A branch principal permanece intacta até revisão e merge autorizado.
+
+## Backup e recuperação (v0.1.1)
+
+`node src/cli.js backup DESTINO` copia os bytes exatos de um catálogo existente e
+válido, incluindo anexos, para um arquivo novo em uma pasta local já existente.
+O catálogo original não é modificado. A cópia é publicada apenas depois da escrita
+completa e sincronização do arquivo, sem substituir qualquer destino existente.
+O arquivo novo tem modo 0600 em sistemas POSIX. A publicação usa hard link na
+mesma pasta; sistemas de arquivos sem suporte recusam o comando.
+
+Para recuperar, aponte `GX_WARRANTY_CATALOG` para a cópia e execute `validate`,
+`list` ou `extract-receipt`. Preserve essa cópia antes de executar comandos
+de edição. Em caso de versão incompatível, volte a usar a versão anterior do
+código; o formato JSON schema 1 não mudou. Não substitua o catálogo ativo
+enquanto houver processos utilizando-o. O backup não é automático e não garante
+recuperação após falha física do disco; mantenha cópias independentes em local seguro.
+
+A leitura recusa links simbólicos no componente final do caminho do catálogo;
+use pastas sob controle do usuário. Não há defesa contra alterações maliciosas
+em diretórios-pai nem garantia de durabilidade do diretório após perda de energia.
+A validação de backup preserva campos adicionais em vez de descartá-los;
+edições continuam recusando campos opacos.
+
+## Candidato de distribuição e medição
+
+A versão 0.1.1 pode ser empacotada **para validação interna**, sem publicação e sem
+incluir dados, anexos, dependências instaladas ou credenciais:
+
+```sh
+python3 scripts/package.py garantias-compras-0.1.1.zip
+python3 scripts/verify-package.py
+node scripts/benchmark.mjs
+```
+
+O segundo comando verifica duas compilações do ZIP, manifesto SHA-256 e fluxo de
+cadastro, anexo, backup e recuperação no pacote extraído. O terceiro mede a
+mediana de cinco amostras após aquecimento, incluindo leitura, resumo e CSV com
+dados fictícios. No Linux/Node 24.24.0 em ambiente compartilhado de teste,
+mediram-se 1,69 ms/100, 12,73 ms/1.000 e 32,63 ms/3.000 registros. Esses números
+não são garantia de desempenho em outros ambientes. A CI repete os comandos
+com Node 22; a aplicação não depende de Python, usado apenas no empacotamento.
 
 ## Segurança e privacidade
 
