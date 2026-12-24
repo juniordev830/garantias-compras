@@ -1,3 +1,4 @@
+import { constants } from 'node:fs';
 import { open, writeFile, rename, mkdir, unlink, rmdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
@@ -12,17 +13,18 @@ export function defaultCatalogPath() {
     join(homedir(), '.gx-garantias', 'compras.json');
 }
 
-async function readCatalog(filename, { rejectUnknownFields = false } = {}) {
+async function readCatalog(filename, { rejectUnknownFields = false, requireExisting = false } = {}) {
   let file;
   try {
-    file = await open(filename, 'r');
+    file = await open(filename, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
   } catch (error) {
-    if (error.code === 'ENOENT') return [];
+    if (error.code === 'ENOENT' && !requireExisting) return [];
     throw error;
   }
   const buffer = Buffer.allocUnsafe(MAX_JSON_BYTES + 1);
   let size = 0;
   try {
+    if (!(await file.stat()).isFile()) throw new RangeError('catálogo deve ser um arquivo regular');
     while (size < buffer.length) {
       const { bytesRead } = await file.read(buffer, size, buffer.length - size, null);
       if (!bytesRead) break;
@@ -61,6 +63,11 @@ async function readCatalog(filename, { rejectUnknownFields = false } = {}) {
 
 export async function loadCatalog(filename = defaultCatalogPath()) {
   return readCatalog(filename);
+}
+
+// Validate the existing file for safe editing without creating or rewriting it.
+export async function validateStoredCatalog(filename = defaultCatalogPath()) {
+  return (await readCatalog(filename, { rejectUnknownFields: true, requireExisting: true })).length;
 }
 
 export async function saveCatalog(entries, filename = defaultCatalogPath()) {

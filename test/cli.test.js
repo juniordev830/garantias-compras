@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = process.cwd();
@@ -595,6 +595,78 @@ test('show can return a single warranty as JSON without the receipt note', () =>
       assert.equal(result.stdout, '');
     }
     assert.deepEqual(readFileSync(file), before);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('validate checks an existing catalog without disclosing or rewriting its records', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-validate-'));
+  const file = join(folder, 'storage.json');
+  try {
+    assert.notEqual(runCli(file, ['validate']).status, 0);
+    assert.equal(existsSync(file), false);
+    assert.equal(runCli(file, ['add', 'id', 'PRODUTO_PRIVADO', 'LOJA_PRIVADA',
+      '2026-11-01', '90', '12345', 'NOTA_PRIVADA']).status, 0);
+    const before = readFileSync(file);
+    const valid = runCli(file, ['validate']);
+    assert.equal(valid.status, 0, valid.stderr);
+    assert.equal(valid.stdout.trim(), 'Catálogo válido: 1 compra(s).');
+    assert.deepEqual(readFileSync(file), before);
+    assert.notEqual(runCli(file, ['validate', 'extra']).status, 0);
+    const data = JSON.parse(before);
+    data.purchases[0].extra = 'CAMPO_PRIVADO';
+    writeFileSync(file, JSON.stringify(data));
+    const foreign = readFileSync(file);
+    const invalid = runCli(file, ['validate']);
+    assert.notEqual(invalid.status, 0);
+    assert.equal(invalid.stdout, '');
+    assert.doesNotMatch(invalid.stderr, /PRIVAD[OA]/);
+    assert.deepEqual(readFileSync(file), foreign);
+    const duplicate = JSON.parse(before);
+    duplicate.purchases[0].id = 'ID_PRIVADO';
+    duplicate.purchases.push({...duplicate.purchases[0]});
+    writeFileSync(file, JSON.stringify(duplicate));
+    const duplicateBefore = readFileSync(file);
+    const repeated = runCli(file, ['validate']);
+    assert.notEqual(repeated.status, 0);
+    assert.match(repeated.stderr, /identificador duplicado/);
+    assert.doesNotMatch(repeated.stderr, /ID_PRIVADO/);
+    assert.deepEqual(readFileSync(file), duplicateBefore);
+    writeFileSync(file, '{"schemaVersion":1,"purchases":[]}');
+    assert.equal(runCli(file, ['validate']).stdout.trim(), 'Catálogo válido: 0 compra(s).');
+    writeFileSync(file, '{"bad":"NOTA_PRIVADA",}');
+    const malformed = readFileSync(file);
+    const failed = runCli(file, ['validate']);
+    assert.notEqual(failed.status, 0);
+    assert.doesNotMatch(failed.stderr, /NOTA_PRIVADA/);
+    assert.deepEqual(readFileSync(file), malformed);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('catalog reads reject directories and POSIX named pipes without waiting', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-file-kind-'));
+  try {
+    const paths = [folder];
+    if (process.platform !== 'win32') {
+      const fifo = join(folder, 'fixture-pipe');
+      const made = spawnSync('mkfifo', [fifo]);
+      assert.equal(made.status, 0);
+      paths.push(fifo);
+    }
+    for (const path of paths) {
+      for (const args of [['validate'], ['list']]) {
+        const checked = spawnSync(process.execPath, [cliPath, ...args], {
+          cwd: root, env: { ...process.env, GX_WARRANTY_CATALOG: path },
+          encoding: 'utf8', timeout: 1500,
+        });
+        assert.equal(checked.error, undefined);
+        assert.equal(checked.status, 1);
+        assert.equal(checked.stdout, '');
+      }
+    }
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

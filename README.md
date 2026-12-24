@@ -1,10 +1,10 @@
 # Garantias e Compras
 
-**Navegação** · [Implementação nesta branch](#implementação-nesta-branch) · [Executar](#executar) · [Editar uma compra existente](#editar-uma-compra-existente) · [Código e estudo](docs/ENGENHARIA_REVERSA.md)
+**Navegação** · [Funcionalidades implementadas](#funcionalidades-implementadas) · [Executar](#executar) · [Editar uma compra existente](#editar-uma-compra-existente) · [Código e estudo](docs/ENGENHARIA_REVERSA.md)
 
 Organizador local em **Node.js 20+**, sem dependências externas, para cadastrar compras e acompanhar prazos de garantia.
 
-## Implementação nesta branch
+## Funcionalidades implementadas
 
 - Cadastro de compras com ID, nome, loja, data de compra, prazo e valor em centavos.
 - Validação de datas reais, incluindo anos bissextos, e rejeição de dados inválidos.
@@ -40,13 +40,14 @@ flowchart TD
         subgraph data ["PERSISTÊNCIA LOCAL"]
             storage("Leitura e atualização com bloqueio<br/>src/storage.js")
             json[("Catálogo local<br/>JSON")]
-            storage -->|"lê e substitui o catálogo"| json
+            storage <-->|"lê e substitui"| json
         end
         user -->|"envia comando"| cli
         cli -->|"consulta ou altera"| storage
         storage -->|"valida registros"| catalog
         cli -->|"opera e consulta"| catalog
         csv -->|"lista compras filtradas"| catalog
+        data ~~~ rules
     end
 
     classDef blue fill:#f0f4ff,stroke:#5975a2,color:#17243b
@@ -61,6 +62,7 @@ flowchart TD
     style rules fill:#dceee5,stroke:#537b66,color:#17243b,rx:12px,ry:12px
     style data fill:#f5e6d9,stroke:#95664c,color:#17243b,rx:12px,ry:12px
     style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642,rx:14,ry:14
+    linkStyle default stroke:#51466e,stroke-width:2px
 ```
 
 A [CLI](src/cli.js) usa a camada de [armazenamento](src/storage.js) para ler o JSON
@@ -115,6 +117,15 @@ Acrescente `--sem-valor` a `summary` para compartilhar contagens e o próximo
 vencimento sem o total investido. Funciona tanto em texto como com `--json`
 e não altera o cadastro.
 
+## Validar o catálogo sem exibir compras
+
+`node src/cli.js validate` verifica um arquivo existente indicado por
+`GX_WARRANTY_CATALOG` (ou o caminho padrão). Testa o JSON, o limite de tamanho,
+a estrutura, os registros e campos desconhecidos que impediriam uma edição
+segura. Retorna a contagem de compras e código 0 se válido; arquivo ausente
+ou inválido retorna código diferente de zero. Não cria nem grava o arquivo,
+nem imprime produtos, vendedores, preços ou notas.
+
 ## Consultar uma compra pelo ID
 
 Use `node src/cli.js show ID [--as-of AAAA-MM-DD]` para consultar uma compra
@@ -148,7 +159,7 @@ se repetir, nada é gravado. Veja os [critérios de edição](docs/specs/002-edi
 
 ## Exportar planilha CSV
 
-O comando abaixo escreve **CSV UTF-8** na saída padrão; o redirecionamento cria o arquivo **somente no seu computador**:
+O comando abaixo escreve **CSV UTF-8** na saída padrão; o redirecionamento cria (ou substitui) o arquivo **somente no seu computador**:
 
 ```bash
 node src/cli.js export-csv > garantias.csv
@@ -177,7 +188,7 @@ Por padrão, o catálogo é armazenado em:
 
 É possível configurar outro caminho local usando a variável de ambiente `GX_WARRANTY_CATALOG`. O arquivo é criado com permissões restritas em sistemas compatíveis. Não envie catálogos reais ao GitHub; eles podem conter informações pessoais e comerciais.
 
-O JSON aceita até 1 MB em UTF-8 válido. Se a leitura detectar bytes inválidos,
+O JSON aceita até 1 MB em UTF-8 válido. O caminho precisa apontar para um arquivo regular: pastas e pipes nomeados não são catálogos e são recusados na leitura. Se a leitura detectar bytes inválidos,
 consultas e alterações falham sem sobrescrever o catálogo original.
 Se o arquivo tiver campos desconhecidos na raiz ou em uma compra, as consultas
 continuam disponíveis. Os comandos de escrita recusam a alteração para não
@@ -206,7 +217,7 @@ console.log(listWarranties(catalog));
 console.log(summarizeWarranties(catalog));
 ```
 
-Funções de mutação retornam **novos arrays**, sem alterar a lista original. A compatibilidade da função antiga `daysUntilWarrantyExpires` foi mantida.
+Funções de mutação retornam **novos arrays**, sem alterar a lista original. A API rejeita listas com posições vazias: passe uma lista de compras sem lacunas. A compatibilidade da função antiga `daysUntilWarrantyExpires` foi mantida.
 
 ## Qualidade
 

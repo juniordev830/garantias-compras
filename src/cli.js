@@ -2,7 +2,7 @@
 import { pathToFileURL } from 'node:url';
 import { addPurchase, updatePurchase, listWarranties, removePurchase, summarizeWarranties,
   getWarranty, parseCalendarDate, parsePurchaseId, WARRANTY_STATUSES } from './catalog.js';
-import { loadCatalog, updateCatalog } from './storage.js';
+import { loadCatalog, updateCatalog, validateStoredCatalog } from './storage.js';
 import { exportWarrantiesCsv } from './export.js';
 
 const HELP = [
@@ -15,6 +15,7 @@ const HELP = [
   '  node src/cli.js summary [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--json] [--sem-valor]',
   '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--sem-vendedor] [--sem-valor]',
   '  node src/cli.js remove ID',
+  '  node src/cli.js validate',
   '',
   'Use --only-purchased em list, expiring, summary ou export-csv para excluir compras posteriores à data de referência.',
   'Use -- antes de uma busca que comece com --, após as opções de consulta.',
@@ -150,6 +151,24 @@ export async function run(args) {
   }
 
   switch (command) {
+    case 'validate': {
+      if (rest.length !== 0) throw new RangeError('uso: validate');
+      try {
+        const count = await validateStoredCatalog();
+        console.log('Catálogo válido: ' + count + ' compra(s).');
+      } catch (error) {
+        // Avoid leaking file paths or record identifiers to shared logs.
+        if (error.code === 'ENOENT') throw new Error('arquivo do catálogo não encontrado');
+        if (error.code) throw new Error('não foi possível ler o catálogo');
+        if (error.message.startsWith('id de compra duplicado:')) {
+          throw new Error('catálogo contém identificador duplicado');
+        }
+        if (error instanceof RangeError || error instanceof SyntaxError ||
+            error instanceof TypeError) throw error;
+        throw new Error('não foi possível validar o catálogo');
+      }
+      return;
+    }
     case 'add': {
       if (rest.length < 6 || rest.length > 7) throw new RangeError('uso: add ' + HELP.split('\n')[1]);
       const [id, product, seller, purchaseDate, days, priceCents, receiptNote = ''] = rest;
