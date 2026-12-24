@@ -4,6 +4,7 @@ import { addPurchase, updatePurchase, listWarranties, removePurchase, summarizeW
   getWarranty, parseCalendarDate, parsePurchaseId, WARRANTY_STATUSES } from './catalog.js';
 import { loadCatalog, updateCatalog, validateStoredCatalog } from './storage.js';
 import { exportWarrantiesCsv } from './export.js';
+import { readReceipt, extractReceipt } from './receipt.js';
 
 const HELP = [
   'Garantias e Compras — uso:',
@@ -16,6 +17,9 @@ const HELP = [
   '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--sem-vendedor] [--sem-valor]',
   '  node src/cli.js remove ID',
   '  node src/cli.js validate',
+  '  node src/cli.js attach ID ARQUIVO',
+  '  node src/cli.js extract-receipt ID DESTINO',
+  '  node src/cli.js detach ID',
   '',
   'Use --only-purchased em list, expiring, summary ou export-csv para excluir compras posteriores à data de referência.',
   'Use -- antes de uma busca que comece com --, após as opções de consulta.',
@@ -205,6 +209,38 @@ export async function run(args) {
       }
       await updateCatalog((catalog) => updatePurchase(catalog, id, changes));
       console.log('Compra atualizada: ' + id + ' (' + Object.keys(changes).join(', ') + ')');
+      return;
+    }
+    case 'attach':
+    case 'detach':
+    case 'extract-receipt': {
+      if (rest.length !== (command === 'detach' ? 1 : 2)) {
+        throw new RangeError('argumentos de comprovante inválidos; consulte help');
+      }
+      const id = parsePurchaseId(rest[0]);
+      try {
+        const find = (catalog) => {
+          const purchase = catalog.find((item) => item.id === id);
+          if (!purchase) throw new Error('compra não encontrada');
+          return purchase;
+        };
+        if (command === 'extract-receipt') {
+          const purchase = find(await loadCatalog());
+          if (!purchase.receiptAttachment) throw new Error('compra sem comprovante');
+          await extractReceipt(purchase.receiptAttachment, rest[1]);
+        } else {
+          await updateCatalog(async (catalog) => {
+            const purchase = find(catalog);
+            if (command === 'attach' && purchase.receiptAttachment) throw new Error('compra já possui comprovante');
+            if (command === 'detach' && !purchase.receiptAttachment) throw new Error('compra sem comprovante');
+            const receiptAttachment = command === 'attach' ? await readReceipt(rest[1]) : undefined;
+            return updatePurchase(catalog, id, { receiptAttachment });
+          });
+        }
+      } catch {
+        throw new Error('operação de comprovante recusada; confira compra, limites, arquivo e destino');
+      }
+      console.log('Operação de comprovante concluída.');
       return;
     }
     case 'remove': {

@@ -12,13 +12,14 @@ Organizador local em **Node.js 20+**, sem dependências externas, para cadastrar
   ignora maiúsculas e minúsculas e reconhece a mesma letra acentuada mesmo quando
   o texto vem de fontes com representações Unicode diferentes.
 - Consulta de garantias vencidas, próximas de vencer e ainda válidas.
+- Anexo local opcional de comprovante binário por compra, com recuperação explícita sem sobrescrever arquivos.
 - Atualização e remoção por funções puras na biblioteca, com edição de compras pelo terminal.
 - Resumo de prazos, valor total e próxima data de vencimento.
 - Persistência **local** em JSON versionado, com gravação via arquivo temporário.
 - Testes da biblioteca, armazenamento e comandos de terminal.
 - Exportação CSV de compras e prazos para planilhas, com proteção contra fórmulas e sem incluir anotações de comprovantes.
 
-**Limitações:** não faz upload de comprovantes, não envia notificações e não possui interface gráfica. O campo `receiptNote` registra somente uma anotação textual; nenhum documento é anexado. Este é um MVP de uso pessoal, não um serviço de nuvem.
+**Limitações:** não faz upload para servidores, não envia notificações e não possui interface gráfica. O campo `receiptNote` registra uma anotação textual independente do anexo local. Este é um MVP de uso pessoal, não um serviço de nuvem.
 
 ## Arquitetura e fluxo local
 
@@ -31,11 +32,14 @@ flowchart TD
             cli("Comandos e opções<br/>src/cli.js")
             csv("Exportação<br/>src/export.js")
             cli -->|"executa export-csv"| csv
+            receipt("Anexo opaco e recuperação segura<br/>src/receipt.js")
+            cli -->|"anexa ou extrai sob pedido"| receipt
         end
         subgraph rules ["REGRAS E PRAZOS"]
             catalog("Regras do catálogo<br/>src/catalog.js")
             warranty("Datas de garantia<br/>src/warranty.js")
             catalog -->|"calcula prazos"| warranty
+            catalog -->|"valida anexo e SHA-256"| receipt
         end
         subgraph data ["PERSISTÊNCIA LOCAL"]
             storage("Leitura e atualização com bloqueio<br/>src/storage.js")
@@ -54,7 +58,7 @@ flowchart TD
     classDef green fill:#effbf4,stroke:#537b66,color:#17243b
     classDef peach fill:#fff6eb,stroke:#95664c,color:#17243b
     classDef rose fill:#fff1f7,stroke:#975d80,color:#17243b
-    class cli,csv blue
+    class cli,csv,receipt blue
     class catalog,warranty green
     class storage,json peach
     class user rose
@@ -69,7 +73,7 @@ A [CLI](src/cli.js) usa a camada de [armazenamento](src/storage.js) para ler o J
 e gravar alterações sob trava, via arquivo temporário. As [regras do catálogo](src/catalog.js)
 validam, filtram e resumem os registros usando o [cálculo de prazos](src/warranty.js).
 O [exportador](src/export.js) reaproveita a listagem filtrada e devolve CSV ao terminal,
-sem modificar o catálogo. Todo o fluxo é local, sem servidor.
+sem modificar o catálogo. O [módulo de comprovantes](src/receipt.js) lê bytes limitados de arquivos regulares, valida o conteúdo e permite recuperar uma cópia para um novo caminho. Todo o fluxo é local, sem servidor.
 
 ## Executar
 
@@ -156,6 +160,44 @@ Campos permitidos: `product`, `seller`, `purchaseDate`, `warrantyDays`, `priceCe
 Ao informar vários pares no mesmo comando, o catálogo só grava a compra
 depois de validar todos os campos juntos. Se um par faltar ou um campo
 se repetir, nada é gravado. Veja os [critérios de edição](docs/specs/002-edicao-de-campos-juntos.md).
+
+## Anexar e recuperar um comprovante local
+
+Exemplo completo com uma compra e arquivo **fictícios**:
+
+```bash
+(
+  set -e
+  demo="$(mktemp -d)"
+  export GX_WARRANTY_CATALOG="$demo/compras.json"
+  node src/cli.js add compra-001 "Teclado" "Loja Fictícia" 2026-11-01 365 15990
+  printf 'Comprovante fictício' > "$demo/recibo.bin"
+  node src/cli.js attach compra-001 "$demo/recibo.bin"
+  node src/cli.js extract-receipt compra-001 "$demo/copia.bin"
+  cmp "$demo/recibo.bin" "$demo/copia.bin"
+  node src/cli.js detach compra-001
+  printf 'Arquivos da demonstração: %s\n' "$demo"
+)
+```
+
+O exemplo define `GX_WARRANTY_CATALOG` apenas na subsessão. Cada compra aceita um arquivo
+regular não vazio de até 256 KiB. Os bytes são opacos (não executados, abertos
+nem interpretados); não se registra o caminho original ou nome do arquivo.
+O campo opcional `receiptAttachment` guarda Base64 e SHA-256, verificados
+antes de ler ou editar o catálogo. Compras antigas sem anexo continuam válidas.
+O limite global de 1 MB do JSON inclui os anexos e pode impedir novos anexos
+mesmo quando cada arquivo respeita o limite individual.
+
+O anexo não aparece nas consultas, resumos ou CSV. `attach` não substitui
+anexos existentes; `detach` remove explicitamente o anexo do catálogo,
+sem apagar o arquivo original ou cópias extraídas. A extração cria um arquivo
+restrito em pasta existente com suporte a hard links, sem substituir destinos
+existentes, inclusive links simbólicos, nem gravar no catálogo. Escolha
+caminhos em diretórios locais sob seu controle. O catálogo e seus backups
+contêm o conteúdo do comprovante em claro (Base64 não é criptografia);
+versões anteriores que não conhecem esse campo podem recusar edição.
+Não publique nem compartilhe arquivos reais. O SHA-256 verifica integridade,
+não autenticidade ou validade fiscal.
 
 ## Exportar planilha CSV
 

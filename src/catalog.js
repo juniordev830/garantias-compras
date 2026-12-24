@@ -1,4 +1,5 @@
 import { daysUntilWarrantyExpires } from './warranty.js';
+import { validateReceipt } from './receipt.js';
 
 const MAX_ITEMS = 5000;
 const MAX_PRICE_CENTS = 1_000_000_000_00;
@@ -57,6 +58,7 @@ export function validatePurchase(input) {
   }
   return Object.freeze({
     id, product, seller, purchaseDate, warrantyDays, priceCents, receiptNote,
+    ...(input.receiptAttachment === undefined ? {} : { receiptAttachment: validateReceipt(input.receiptAttachment) }),
   });
 }
 
@@ -134,8 +136,9 @@ function describeWarranty(validated, currentDay) {
   const { expiresAt, remainingDays } = daysUntilWarrantyExpires(
     parseCalendarDate(validated.purchaseDate), validated.warrantyDays, currentDay,
   );
+  const { receiptAttachment, ...report } = validated;
   return {
-    ...validated,
+    ...report,
     expiresAt: expiresAt.toISOString().split('T', 1)[0],
     remainingDays,
     status: remainingDays < 0 ? 'expired' : remainingDays <= 30 ? 'expiring' : 'valid',
