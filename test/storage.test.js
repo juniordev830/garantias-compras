@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
-import { loadCatalog, saveCatalog } from '../src/storage.js';
+import { mkdtemp, rm, readFile, writeFile, link, unlink } from 'node:fs/promises';
+import { loadCatalog, saveCatalog, updateCatalog } from '../src/storage.js';
 
 const example = {
   id: 'monitor-1', product: 'Monitor', seller: 'Loja A',
@@ -68,5 +68,36 @@ test('checks the raw byte limit before decoding a catalog', async () => {
     assert.deepEqual(await loadCatalog(file), []);
     await writeFile(file, Buffer.concat([atLimit, Buffer.from([0xff])]));
     await assert.rejects(loadCatalog(file), /muito grande/);
+  });
+});
+
+test('library refuses to overwrite a catalog with another hard-link name', { skip: process.platform === 'win32' }, async () => {
+  await withTempFile(async (file) => {
+    await saveCatalog([example], file);
+    const before = await readFile(file);
+    const alias = file + '.alias';
+    await link(file, alias);
+    await assert.rejects(saveCatalog([], file), /links físicos/);
+    assert.deepEqual(await readFile(file), before);
+    assert.deepEqual(await readFile(alias), before);
+    await unlink(alias);
+    assert.equal(await saveCatalog([], file), 0);
+  });
+});
+
+test('catalog mutation aborts if a hard link appears during the change callback', { skip: process.platform === 'win32' }, async () => {
+  await withTempFile(async (file) => {
+    await saveCatalog([example], file);
+    const before = await readFile(file);
+    const alias = file + '.alias';
+    await assert.rejects(updateCatalog(async () => {
+      await link(file, alias);
+      return [];
+    }, file), /links físicos/);
+    assert.deepEqual(await readFile(file), before);
+    assert.deepEqual(await readFile(alias), before);
+    await unlink(alias);
+    await updateCatalog(() => [], file);
+    assert.deepEqual(await loadCatalog(file), []);
   });
 });

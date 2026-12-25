@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, readFile, rm, symlink, stat } from 'node:fs/promises';
+import { mkdtemp, writeFile, readFile, rm, symlink, stat, link, readdir, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -109,6 +109,53 @@ test('attachment limit, integrity, exclusive destination and catalog size are en
     assert.deepEqual(await readFile(catalog), corrupt);
     await writeFile(catalog, snapshot);
     expectStatus(0, 'validate');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('hard-linked catalogs never diverge or retain a detached receipt under another name', { skip: process.platform === 'win32' }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gx-hardlink-'));
+  try {
+    const catalog = join(dir, 'catalog.json');
+    const alias = join(dir, 'alias.json');
+    const receipt = join(dir, 'receipt.bin');
+    await writeFile(receipt, Buffer.from('synthetic private receipt'));
+    const cli = (file, ...args) => spawnSync(process.execPath, ['src/cli.js', ...args], {
+      encoding: 'utf8', env: { ...process.env, GX_WARRANTY_CATALOG: file }, timeout: 5000,
+    });
+    assert.equal(cli(catalog, 'add', 'a', 'Produto', 'Loja', '2026-01-01', '365', '100').status, 0);
+    assert.equal(cli(catalog, 'attach', 'a', receipt).status, 0);
+    const original = await readFile(catalog);
+    await link(catalog, alias);
+    for (const [file, args] of [
+      [alias, ['detach', 'a']],
+      [catalog, ['edit', 'a', 'product', 'Modificado']],
+      [alias, ['remove', 'a']],
+      [catalog, ['add', 'b', 'Outro', 'Loja', '2026-01-01', '365', '100']],
+    ]) {
+      const result = cli(file, ...args);
+      assert.equal(result.status, 1, result.stdout);
+      assert.equal(result.stdout, '');
+      assert.ok(!result.stderr.includes(dir));
+      assert.deepEqual(await readFile(catalog), original);
+      assert.deepEqual(await readFile(alias), original);
+      assert.equal((await stat(catalog)).ino, (await stat(alias)).ino);
+      assert.ok(!(await readdir(dir)).some(name => name.endsWith('.tmp') || name.endsWith('.lock')));
+    }
+    const validation = cli(alias, 'validate');
+    assert.equal(validation.status, 1);
+    assert.match(validation.stderr, /links físicos/);
+    assert.equal(cli(alias, 'list').status, 0);
+    // Read-only recovery remains possible, and an independent backup is not an alias.
+    const backup = join(dir, 'backup.json');
+    assert.equal(cli(alias, 'backup', backup).status, 0);
+    assert.deepEqual(await readFile(backup), original);
+    assert.notEqual((await stat(backup)).ino, (await stat(catalog)).ino);
+    await unlink(alias);
+    assert.equal(cli(catalog, 'detach', 'a').status, 0);
+    assert.ok(!JSON.parse(await readFile(catalog, 'utf8')).purchases[0].receiptAttachment);
+    assert.deepEqual(await readFile(backup), original);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
