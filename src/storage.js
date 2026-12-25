@@ -13,17 +13,25 @@ export function defaultCatalogPath() {
     join(homedir(), '.gx-garantias', 'compras.json');
 }
 
-async function readCatalog(filename, { rejectUnknownFields = false, requireExisting = false, snapshot = false } = {}) {
+function requireUnaliasedCatalog(stat) {
+  // A path-based lock cannot coordinate two distinct hard-link names; moreover,
+  // atomic replacement would leave the other name pointing at the old receipt bytes.
+  if (stat.nlink !== 1) throw new RangeError('catálogo possui links físicos; use uma cópia independente');
+}
+
+async function readCatalog(filename, { rejectUnknownFields = false, requireExisting = false, snapshot = false, requireSingleLink = false } = {}) {
   let file;
   try {
     const before = await lstat(filename);
     if (!before.isFile()) throw new RangeError('catálogo deve ser um arquivo regular');
+    if (requireSingleLink) requireUnaliasedCatalog(before);
     file = await open(filename, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0));
     try {
       const actual = await file.stat();
       if (!actual.isFile() || actual.dev !== before.dev || actual.ino !== before.ino) {
         throw new RangeError('catálogo alterado durante abertura');
       }
+      if (requireSingleLink) requireUnaliasedCatalog(actual);
     } catch (error) {
       await file.close();
       throw error;
@@ -78,7 +86,17 @@ export async function loadCatalog(filename = defaultCatalogPath()) {
 
 // Validate the existing file for safe editing without creating or rewriting it.
 export async function validateStoredCatalog(filename = defaultCatalogPath()) {
-  return (await readCatalog(filename, { rejectUnknownFields: true, requireExisting: true })).length;
+  return (await readCatalog(filename, { rejectUnknownFields: true, requireExisting: true, requireSingleLink: true })).length;
+}
+
+async function ensureWritableCatalog(filename) {
+  try {
+    const existing = await lstat(filename);
+    if (!existing.isFile()) throw new RangeError('catálogo deve ser um arquivo regular');
+    requireUnaliasedCatalog(existing);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
 }
 
 export async function saveCatalog(entries, filename = defaultCatalogPath()) {
@@ -88,11 +106,7 @@ export async function saveCatalog(entries, filename = defaultCatalogPath()) {
     throw new RangeError('catálogo ultrapassa limite de 1 MB');
   }
   await mkdir(dirname(filename), { recursive: true, mode: 0o700 });
-  try {
-    if (!(await lstat(filename)).isFile()) throw new RangeError('catálogo deve ser um arquivo regular');
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-  }
+  await ensureWritableCatalog(filename);
   const temp = join(dirname(filename), '.warranty-' + randomUUID() + '.tmp');
   let created = false;
   try {
@@ -104,6 +118,7 @@ export async function saveCatalog(entries, filename = defaultCatalogPath()) {
     } finally {
       await file.close();
     }
+    await ensureWritableCatalog(filename);
     await rename(temp, filename);
   } catch (error) {
     if (created) await unlink(temp).catch(() => {});
@@ -128,7 +143,7 @@ export async function updateCatalog(change, filename = defaultCatalogPath()) {
 
   try {
     // Do not rewrite foreign metadata that is ignored by read-only reports.
-    const entries = await readCatalog(file, { rejectUnknownFields: true });
+    const entries = await readCatalog(file, { rejectUnknownFields: true, requireSingleLink: true });
     await saveCatalog(await change(entries), file);
   } finally {
     await rmdir(lock);

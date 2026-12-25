@@ -42,7 +42,7 @@ flowchart TD
             catalog -->|"valida anexo e SHA-256"| receipt
         end
         subgraph data ["PERSISTÊNCIA LOCAL"]
-            storage("Leitura e atualização com bloqueio<br/>src/storage.js")
+            storage("Leitura e atualização com bloqueio<br/>Recusa aliases na escrita<br/>src/storage.js")
             json[("Catálogo local<br/>JSON")]
             storage <-->|"lê e substitui"| json
             backup[("Cópia validada JSON")]
@@ -238,7 +238,7 @@ Se o arquivo tiver campos desconhecidos na raiz ou em uma compra, as consultas
 continuam disponíveis. Os comandos de escrita recusam a alteração para não
 descartar esses dados ao regravar o catálogo.
 
-Os comandos de escrita (`add`, `edit`, `remove`) usam uma trava no diretório ao lado do JSON para não sobrescrever atualizações de outro terminal. Se o catálogo estiver em uso, o comando falha sem gravar; aguarde e tente de novo. Consultas e exportações continuam disponíveis. Use um único caminho para o catálogo, em disco local. A trava não coordena versões antigas, edição manual do JSON ou sincronização em rede.
+Os comandos de escrita (`add`, `edit`, `remove`, `attach`, `detach`) usam uma trava no diretório ao lado do JSON para não sobrescrever atualizações de outro terminal. Se o catálogo estiver em uso, o comando falha sem gravar; aguarde e tente de novo. Consultas e exportações continuam disponíveis. Use um único caminho para o catálogo, em disco local. A validação para edição e as operações de escrita recusam catálogos com múltiplos links físicos (hard links): substituir apenas um nome deixaria o outro com a versão antiga, inclusive com comprovantes removidos nesta versão. Consultas e backup ainda podem ler esses arquivos; preserve uma cópia independente usando `backup` em destino novo e use essa cópia para edição. A operação não apaga aliases ou cópias antigas. A trava não coordena versões antigas, edição manual do JSON ou sincronização em rede.
 
 Se o processo for interrompido à força, a pasta vazia `compras.json.lock` (ou `<caminho-do-catálogo>.lock`) pode permanecer. Só remova essa pasta depois de confirmar que nenhum processo está usando o catálogo. Preserve o arquivo JSON.
 
