@@ -70,7 +70,7 @@ export function validateCatalog(entries) {
   // Validate every position, including missing elements in arrays built by callers.
   return Array.from(entries, (entry) => {
     const item = validatePurchase(entry);
-    if (seen.has(item.id)) throw new RangeError('id de compra duplicado: ' + item.id);
+    if (seen.has(item.id)) throw new RangeError('catálogo contém identificador duplicado');
     seen.add(item.id);
     return item;
   });
@@ -91,7 +91,7 @@ export function addPurchase(entries, input) {
   const item = validatePurchase(input);
   requireSupportedExpiration(item);
   if (catalog.some((entry) => entry.id === item.id)) {
-    throw new RangeError('compra já cadastrada: ' + item.id);
+    throw new RangeError('compra já cadastrada');
   }
   return [...catalog, item];
 }
@@ -99,7 +99,7 @@ export function addPurchase(entries, input) {
 export function updatePurchase(entries, id, changes) {
   const catalog = validateCatalog(entries);
   const index = catalog.findIndex((item) => item.id === id);
-  if (index < 0) throw new RangeError('compra não encontrada: ' + id);
+  if (index < 0) throw new RangeError('compra não encontrada');
   if (!changes || typeof changes !== 'object' || Array.isArray(changes)) {
     throw new TypeError('alterações devem ser um objeto');
   }
@@ -117,7 +117,7 @@ export function updatePurchase(entries, id, changes) {
 export function removePurchase(entries, id) {
   const catalog = validateCatalog(entries);
   if (!catalog.some((entry) => entry.id === id)) {
-    throw new RangeError('compra não encontrada: ' + id);
+    throw new RangeError('compra não encontrada');
   }
   return catalog.filter((entry) => entry.id !== id);
 }

@@ -13,8 +13,8 @@ function csvField(value) {
   if (/[\uD800-\uDFFF]/u.test(String(value))) {
     throw new RangeError('campo do CSV contém Unicode incompleto');
   }
-  // Desarma fórmulas em Excel/LibreOffice sem alterar o catálogo original.
-  const safe = String(value).replace(/[\r\n\t]/g, ' ');
+  // Neutraliza controles de terminal e fórmulas sem alterar o catálogo original.
+  const safe = String(value).replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
   const escaped = /^\s*[=+\-@]/u.test(safe) ? "'" + safe : safe;
   return '"' + escaped.replace(/"/g, '""') + '"';
 }

@@ -101,8 +101,9 @@ function formatMoney(cents) {
   return (cents / 100).toFixed(2);
 }
 
+// Stored legacy text may contain terminal escape/control characters.
 function singleLine(value) {
-  return value.replace(/\r\n|[\r\n]/g, ' ');
+  return value.replace(/\r\n|[\x00-\x1f\x7f-\x9f]/g, ' ');
 }
 
 function display(items, { showPurchaseDetails = false } = {}) {
@@ -175,9 +176,6 @@ export async function run(args) {
         // Avoid leaking file paths or record identifiers to shared logs.
         if (error.code === 'ENOENT') throw new Error('arquivo do catálogo não encontrado');
         if (error.code) throw new Error('não foi possível ler o catálogo');
-        if (error.message.startsWith('id de compra duplicado:')) {
-          throw new Error('catálogo contém identificador duplicado');
-        }
         if (error instanceof RangeError || error instanceof SyntaxError ||
             error instanceof TypeError) throw error;
         throw new Error('não foi possível validar o catálogo');
@@ -186,7 +184,8 @@ export async function run(args) {
     }
     case 'add': {
       if (rest.length < 6 || rest.length > 7) throw new RangeError('uso: add ' + HELP.split('\n')[1]);
-      const [id, product, seller, purchaseDate, days, priceCents, receiptNote = ''] = rest;
+      const [rawId, product, seller, purchaseDate, days, priceCents, receiptNote = ''] = rest;
+      const id = parsePurchaseId(rawId);
       await updateCatalog((catalog) => addPurchase(catalog, {
         id, product, seller, purchaseDate, receiptNote,
         warrantyDays: parseInteger(days, 'dias'),
@@ -268,13 +267,14 @@ export async function run(args) {
       }
       const id = parsePurchaseId(positionals[0]);
       const purchase = (await loadCatalog()).find((item) => item.id === id);
-      if (!purchase) throw new RangeError('compra não encontrada: ' + id);
+      if (!purchase) throw new RangeError('compra não encontrada');
       const warranty = getWarranty(purchase, today);
       if (json) {
         const { id, product, seller, purchaseDate, warrantyDays, priceCents,
           expiresAt, remainingDays, status } = warranty;
         console.log(JSON.stringify({ id, product, seller, purchaseDate, warrantyDays, priceCents,
-          expiresAt, remainingDays, status }));
+          expiresAt, remainingDays, status }).replace(/[\x7f-\x9f]/g, (character) =>
+          '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0')));
       } else {
         display([warranty], { showPurchaseDetails: true });
       }
