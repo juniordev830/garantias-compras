@@ -671,3 +671,67 @@ test('catalog reads reject directories and POSIX named pipes without waiting', (
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('all catalog error paths omit private purchase identifiers', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-private-errors-'));
+  const file = join(folder, 'storage.json');
+  try {
+    const id = 'PRIVATE_REFERENCE_123';
+    const args = ['add', id, 'Produto', 'Loja', '2026-11-01', '30', '100'];
+    assert.equal(runCli(file, args).status, 0);
+    const original = readFileSync(file);
+    const missing = 'PRIVATE_REFERENCE_456';
+    for (const command of [args, ['show', missing], ['edit', missing, 'seller', 'Loja'], ['remove', missing]]) {
+      const result = runCli(file, command);
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, '');
+      assert.doesNotMatch(result.stderr, /PRIVATE_REFERENCE/);
+    }
+    assert.deepEqual(readFileSync(file), original);
+    const duplicate = JSON.parse(original);
+    duplicate.purchases.push({...duplicate.purchases[0]});
+    writeFileSync(file, JSON.stringify(duplicate));
+    const before = readFileSync(file);
+    for (const command of [['list'], ['summary'], ['expiring'], ['show', id], ['export-csv'], ['validate'], ['remove', id], args]) {
+      const result = runCli(file, command);
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, '');
+      assert.match(result.stderr, /duplicado/);
+      assert.doesNotMatch(result.stderr, /PRIVATE_REFERENCE/);
+      assert.deepEqual(readFileSync(file), before);
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('legacy product and seller text cannot emit terminal control sequences', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-terminal-'));
+  const file = join(folder, 'storage.json');
+  try {
+    const product = 'Produto\x1b[2J\x07';
+    const seller = 'Loja\x9b31m\x7f';
+    const added = runCli(file, ['add', '\tsample\n', product, seller, '2026-11-01', '30', '100']);
+    assert.equal(added.status, 0, added.stderr);
+    assert.equal(added.stdout, 'Compra cadastrada: sample\n');
+    const before = readFileSync(file);
+    for (const args of [['list'], ['show', 'sample'], ['expiring', '30', '--as-of', '2026-11-15']]) {
+      const result = runCli(file, args);
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /Produto/);
+      assert.match(result.stdout, /Loja/);
+      assert.doesNotMatch(result.stdout, /[\x00-\x09\x0b\x0c\x0e-\x1f\x7f-\x9f]/);
+    }
+    const json = runCli(file, ['show', 'sample', '--json']);
+    assert.equal(json.status, 0, json.stderr);
+    assert.doesNotMatch(json.stdout, /[\x00-\x09\x0b-\x1f\x7f-\x9f]/);
+    assert.equal(JSON.parse(json.stdout).product, product);
+    assert.equal(JSON.parse(json.stdout).seller, seller);
+    const csv = runCli(file, ['export-csv']);
+    assert.equal(csv.status, 0, csv.stderr);
+    assert.doesNotMatch(csv.stdout, /[\x00-\x09\x0b\x0c\x0e-\x1f\x7f-\x9f]/);
+    assert.deepEqual(readFileSync(file), before);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
