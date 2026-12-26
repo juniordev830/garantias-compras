@@ -49,7 +49,7 @@ flowchart TD
             storage -->|"backup exclusivo"| backup
         end
         user -->|"envia comando"| cli
-        cli -->|"consulta ou altera"| storage
+        cli -->|"consulta, simula remoção ou altera"| storage
         storage -->|"valida registros"| catalog
         cli -->|"opera e consulta"| catalog
         csv -->|"lista compras filtradas"| catalog
@@ -102,6 +102,7 @@ real, mesmo que você já tenha configurado outro caminho:
   node src/cli.js expiring 60 --as-of 2026-11-25 --by-day
   node src/cli.js summary --as-of 2026-11-25
   node src/cli.js export-csv --as-of 2026-11-25 > "$demo/garantias.csv"
+  node src/cli.js remove compra-002 --simular
   node src/cli.js remove compra-002
   printf 'Arquivos da demonstração: %s\n' "$demo"
 )
@@ -122,6 +123,16 @@ ou inválido é rejeitado antes de ler o catálogo.
 Acrescente `--sem-valor` a `summary` para compartilhar contagens e o próximo
 vencimento sem o total investido. Funciona tanto em texto como com `--json`
 e não altera o cadastro.
+
+## Simular uma remoção
+
+`node src/cli.js remove ID --simular` verifica a existência da compra, informa
+se há comprovante anexado e valida a serialização do catálogo restante (limite
+de 1 MB). Não cria trava, não grava o catálogo nem exibe dados da compra.
+A prévia é uma consulta pontual: não reserva a operação nem confirma permissões
+de escrita; a remoção efetiva valida novamente sob bloqueio. A remoção real
+exclui também o comprovante embutido, mas não apaga arquivos originais ou
+backups anteriores.
 
 ## Validar o catálogo sem exibir compras
 
