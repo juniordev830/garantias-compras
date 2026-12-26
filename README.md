@@ -30,7 +30,7 @@ flowchart TD
         user(["Pessoa no terminal"])
         subgraph interaction ["INTERFACE E EXPORTAÇÃO"]
             cli("Comandos, opções e erros discretos<br/>src/cli.js")
-            csv("Exportação CSV segura para consulta<br/>src/export.js")
+            csv("Exportação CSV e proteção visual<br/>src/export.js · report-text.js")
             cli -->|"executa export-csv"| csv
             receipt("Anexo opaco e recuperação segura<br/>src/receipt.js")
             cli -->|"anexa ou extrai sob pedido"| receipt
@@ -325,7 +325,7 @@ com Node 22; a aplicação não depende de Python, usado apenas no empacotamento
 
 ## Segurança e privacidade
 
-Erros por identificador inexistente, cadastro repetido ou catálogo inválido não exibem o identificador em STDERR. A saída de consulta textual e CSV substitui controles C0/C1 e DEL por espaços, sem modificar o catálogo. A consulta JSON mantém os valores originais, escapando controles; a confirmação de cadastro utiliza o identificador normalizado. Relatórios bem-sucedidos ainda podem conter dados pessoais, portanto não compartilhe saídas sem revisão.
+Erros por identificador inexistente, cadastro repetido ou catálogo inválido não exibem o identificador em STDERR. A saída de consulta textual e CSV substitui controles C0/C1, DEL, controles de direção bidirecional e separadores Unicode de linha/parágrafo por espaços, sem modificar o catálogo. A consulta JSON mantém os valores originais, escapando esses controles (o leitor que decodifica o JSON precisa tratar a apresentação). Caracteres de junção usados em escritas e emojis são preservados; isso não garante que todos os textos sejam visualmente inequívocos. No CSV, a limpeza antecede a proteção de fórmulas; a confirmação de cadastro utiliza o identificador normalizado. Relatórios bem-sucedidos ainda podem conter dados pessoais, portanto não compartilhe saídas sem revisão.
 
 Armazene recibos e dados reais apenas em ambiente controlado. Não há criptografia em repouso, contas de usuário ou backup automático. Evite sincronizar o JSON com repositórios públicos.
 

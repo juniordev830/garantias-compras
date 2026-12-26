@@ -7,7 +7,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ("README.md", "package.json", "src/catalog.js", "src/cli.js",
-         "src/export.js", "src/receipt.js", "src/storage.js", "src/warranty.js",
+         "src/export.js", "src/report-text.js", "src/receipt.js", "src/storage.js", "src/warranty.js",
          "docs/GUIA_DE_VALIDACAO.md", "docs/ENGENHARIA_REVERSA.md",
          "docs/specs/001-data-de-referencia.md", "docs/specs/002-edicao-de-campos-juntos.md",
          "docs/specs/003-opcoes-de-consulta.md", "scripts/package.py", "scripts/verify-package.py",
