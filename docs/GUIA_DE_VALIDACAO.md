@@ -43,3 +43,12 @@ e cópias antigas devem ter suas permissões revisadas pelo proprietário.
 O armazenamento permanece em claro. Execute também
 `python3 scripts/verify-package.py` para validar o candidato isolado e
 `node scripts/benchmark.mjs` para obter medições locais.
+
+
+## Atualizações e integridade
+
+Execute `node --test test/storage.test.js` para reproduzir alteração,
+remoção e criação externa do catálogo durante uma atualização. A operação
+recusa mudanças detectadas antes da publicação, limpa o temporário e preserva
+a versão externa; uma nova tentativa pode adquirir a trava. A comparação
+não é atômica com a substituição e não coordena editores externos.

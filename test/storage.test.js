@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { mkdtemp, rm, readFile, writeFile, link, unlink } from 'node:fs/promises';
+import { join, dirname } from 'node:path';
+import { mkdtemp, rm, readFile, writeFile, link, unlink, readdir } from 'node:fs/promises';
 import { loadCatalog, saveCatalog, updateCatalog } from '../src/storage.js';
 
 const example = {
@@ -101,3 +101,23 @@ test('catalog mutation aborts if a hard link appears during the change callback'
     assert.deepEqual(await loadCatalog(file), []);
   });
 });
+
+for (const scenario of ['alterado', 'removido', 'criado']) {
+  test(`update rejects external catalog change (${scenario}) before replacement`, async () => {
+    await withTempFile(async (file) => {
+      if (scenario !== 'criado') await saveCatalog([example], file);
+      const external = Buffer.from(JSON.stringify({schemaVersion: 1, purchases: [
+        {...example, product: 'Produto fictício externo'}
+      ]}) + '\n');
+      await assert.rejects(updateCatalog(async (entries) => {
+        if (scenario === 'removido') await unlink(file);
+        else await writeFile(file, external);
+        return [...entries, {...example, id: 'second'}];
+      }, file), /catálogo alterado externamente/);
+      if (scenario === 'removido') await assert.rejects(readFile(file), {code: 'ENOENT'});
+      else assert.deepEqual(await readFile(file), external);
+      assert.deepEqual(await readdir(dirname(file)), scenario === 'removido' ? [] : ['catalog.json']);
+      await updateCatalog(entries => entries, file);
+    });
+  });
+}

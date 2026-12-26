@@ -37,7 +37,7 @@ async function readCatalog(filename, { rejectUnknownFields = false, requireExist
       throw error;
     }
   } catch (error) {
-    if (error.code === 'ENOENT' && !requireExisting) return [];
+    if (error.code === 'ENOENT' && !requireExisting) return snapshot ? { purchases: [], bytes: null } : [];
     throw error;
   }
   const buffer = Buffer.allocUnsafe(MAX_JSON_BYTES + 1);
@@ -77,7 +77,7 @@ async function readCatalog(filename, { rejectUnknownFields = false, requireExist
   )) {
     throw new RangeError('catálogo contém campos desconhecidos; nenhuma alteração gravada');
   }
-  return snapshot ? buffer.subarray(0, size) : purchases;
+  return snapshot ? { purchases, bytes: buffer.subarray(0, size) } : purchases;
 }
 
 export async function loadCatalog(filename = defaultCatalogPath()) {
@@ -100,6 +100,10 @@ async function ensureWritableCatalog(filename) {
 }
 
 export async function saveCatalog(entries, filename = defaultCatalogPath()) {
+  return writeCatalog(entries, filename);
+}
+
+async function writeCatalog(entries, filename, original = undefined) {
   const purchases = validateCatalog(entries);
   const data = JSON.stringify({ schemaVersion: SCHEMA_VERSION, purchases }, null, 2) + '\n';
   if (Buffer.byteLength(data) > MAX_JSON_BYTES) {
@@ -119,6 +123,12 @@ export async function saveCatalog(entries, filename = defaultCatalogPath()) {
       await file.close();
     }
     await ensureWritableCatalog(filename);
+    if (original !== undefined) {
+      const { bytes: current } = await readCatalog(filename, { snapshot: true, requireSingleLink: true });
+      if (original === null ? current !== null : current === null || !original.equals(current)) {
+        throw new RangeError('catálogo alterado externamente; nenhuma alteração gravada');
+      }
+    }
     await rename(temp, filename);
   } catch (error) {
     if (created) await unlink(temp).catch(() => {});
@@ -143,8 +153,8 @@ export async function updateCatalog(change, filename = defaultCatalogPath()) {
 
   try {
     // Do not rewrite foreign metadata that is ignored by read-only reports.
-    const entries = await readCatalog(file, { rejectUnknownFields: true, requireSingleLink: true });
-    await saveCatalog(await change(entries), file);
+    const { purchases, bytes } = await readCatalog(file, { rejectUnknownFields: true, requireSingleLink: true, snapshot: true });
+    await writeCatalog(await change(purchases), file, bytes);
   } finally {
     await rmdir(lock);
   }
@@ -154,7 +164,7 @@ export async function updateCatalog(change, filename = defaultCatalogPath()) {
 // the original or replacing a destination. Atomic replacement by a concurrent
 // CLI writer leaves the opened snapshot readable.
 export async function backupCatalog(destination, filename = defaultCatalogPath()) {
-  const bytes = await readCatalog(filename, { requireExisting: true, snapshot: true });
+  const { bytes } = await readCatalog(filename, { requireExisting: true, snapshot: true });
   const temporary = join(dirname(destination), '.backup-' + randomUUID() + '.tmp');
   let created = false;
   try {
