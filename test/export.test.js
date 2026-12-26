@@ -65,3 +65,12 @@ test('comando export-csv usa saída padrão sem alterar arquivo local', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('CSV neutralizes direction controls before checking formula prefixes', () => {
+  const item = { ...example, product: '\u202E=1+1\u202C', seller: 'Loja\u2028Centro\u2029👩‍🔧' };
+  const csv = exportWarrantiesCsv([item], { today: TODAY });
+  assert.doesNotMatch(csv, /[\p{Bidi_Control}\u2028\u2029]/u);
+  assert.match(csv, /"' =1\+1 "/);
+  assert.match(csv, /"Loja Centro 👩‍🔧"/u);
+  assert.equal(item.product, '\u202E=1+1\u202C');
+});

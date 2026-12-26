@@ -735,3 +735,30 @@ test('legacy product and seller text cannot emit terminal control sequences', ()
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('Unicode direction and line controls cannot disguise the rendered warranty', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-unicode-'));
+  const file = join(folder, 'storage.json');
+  try {
+    const product = 'Kit\u202E=001\u202C\u2028Peça 👩‍🔧';
+    const seller = '\u2066=Loja\u2069\u2029Local';
+    const added = runCli(file, ['add', 'sample', product, seller, '2026-11-01', '30', '100']);
+    assert.equal(added.status, 0, added.stderr);
+    const before = readFileSync(file);
+    const controls = /[\p{Bidi_Control}\u2028\u2029]/u;
+    for (const args of [['list'], ['show', 'sample'], ['expiring', '30', '--as-of', '2026-11-15'], ['export-csv']]) {
+      const result = runCli(file, args);
+      assert.equal(result.status, 0, result.stderr);
+      assert.doesNotMatch(result.stdout, controls);
+      assert.match(result.stdout, /👩‍🔧/u);
+    }
+    const json = runCli(file, ['show', 'sample', '--json']);
+    assert.equal(json.status, 0, json.stderr);
+    assert.doesNotMatch(json.stdout, controls);
+    assert.equal(JSON.parse(json.stdout).product, product);
+    assert.equal(JSON.parse(json.stdout).seller, seller);
+    assert.deepEqual(readFileSync(file), before);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

@@ -1,4 +1,5 @@
 import { listWarranties } from './catalog.js';
+import { neutralizeReportControls } from './report-text.js';
 
 // CSV para consulta local. Nunca exportar arquivos reais para um repositório público.
 const COLUMNS = [
@@ -14,7 +15,7 @@ function csvField(value) {
     throw new RangeError('campo do CSV contém Unicode incompleto');
   }
   // Neutraliza controles de terminal e fórmulas sem alterar o catálogo original.
-  const safe = String(value).replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
+  const safe = neutralizeReportControls(String(value));
   const escaped = /^\s*[=+\-@]/u.test(safe) ? "'" + safe : safe;
   return '"' + escaped.replace(/"/g, '""') + '"';
 }

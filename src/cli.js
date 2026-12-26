@@ -5,6 +5,7 @@ import { addPurchase, updatePurchase, listWarranties, removePurchase, summarizeW
 import { loadCatalog, updateCatalog, validateStoredCatalog, backupCatalog, previewCatalogUpdate } from './storage.js';
 import { exportWarrantiesCsv } from './export.js';
 import { readReceipt, extractReceipt } from './receipt.js';
+import { neutralizeReportControls, escapeReportControls } from './report-text.js';
 
 const HELP = [
   'Garantias e Compras — uso:',
@@ -103,7 +104,7 @@ function formatMoney(cents) {
 
 // Stored legacy text may contain terminal escape/control characters.
 function singleLine(value) {
-  return value.replace(/\r\n|[\x00-\x1f\x7f-\x9f]/g, ' ');
+  return neutralizeReportControls(value.replace(/\r\n/g, ' '));
 }
 
 function display(items, { showPurchaseDetails = false } = {}) {
@@ -282,9 +283,8 @@ export async function run(args) {
       if (json) {
         const { id, product, seller, purchaseDate, warrantyDays, priceCents,
           expiresAt, remainingDays, status } = warranty;
-        console.log(JSON.stringify({ id, product, seller, purchaseDate, warrantyDays, priceCents,
-          expiresAt, remainingDays, status }).replace(/[\x7f-\x9f]/g, (character) =>
-          '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0')));
+        console.log(escapeReportControls(JSON.stringify({ id, product, seller, purchaseDate, warrantyDays, priceCents,
+          expiresAt, remainingDays, status })));
       } else {
         display([warranty], { showPurchaseDetails: true });
       }
