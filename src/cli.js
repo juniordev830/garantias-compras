@@ -2,7 +2,7 @@
 import { pathToFileURL } from 'node:url';
 import { addPurchase, updatePurchase, listWarranties, removePurchase, summarizeWarranties,
   getWarranty, parseCalendarDate, parsePurchaseId, WARRANTY_STATUSES } from './catalog.js';
-import { loadCatalog, updateCatalog, validateStoredCatalog, backupCatalog } from './storage.js';
+import { loadCatalog, updateCatalog, validateStoredCatalog, backupCatalog, previewCatalogUpdate } from './storage.js';
 import { exportWarrantiesCsv } from './export.js';
 import { readReceipt, extractReceipt } from './receipt.js';
 
@@ -15,7 +15,7 @@ const HELP = [
   '  node src/cli.js expiring [DIAS] [BUSCA] [--as-of AAAA-MM-DD] [--by-day|--by-day-json]',
   '  node src/cli.js summary [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--json] [--sem-valor]',
   '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--sem-vendedor] [--sem-valor]',
-  '  node src/cli.js remove ID',
+  '  node src/cli.js remove ID [--simular]',
   '  node src/cli.js validate',
   '  node src/cli.js backup DESTINO',
   '  node src/cli.js attach ID ARQUIVO',
@@ -254,8 +254,18 @@ export async function run(args) {
       return;
     }
     case 'remove': {
-      if (rest.length !== 1) throw new RangeError('uso: remove ID');
+      const preview = rest.length === 2 && rest[1] === '--simular';
+      if (rest.length !== 1 && !preview) throw new RangeError('uso: remove ID [--simular]');
       const id = parsePurchaseId(rest[0]);
+      if (preview) {
+        let hasReceipt = false;
+        await previewCatalogUpdate((catalog) => {
+          hasReceipt = Boolean(catalog.find((item) => item.id === id)?.receiptAttachment);
+          return removePurchase(catalog, id);
+        });
+        console.log('Simulação: 1 compra seria removida' + (hasReceipt ? ' (com comprovante)' : '') + '; catálogo não alterado.');
+        return;
+      }
       await updateCatalog((catalog) => removePurchase(catalog, id));
       console.log('Compra removida: ' + id);
       return;

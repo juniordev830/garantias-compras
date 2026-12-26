@@ -103,12 +103,23 @@ export async function saveCatalog(entries, filename = defaultCatalogPath()) {
   return writeCatalog(entries, filename);
 }
 
-async function writeCatalog(entries, filename, original = undefined) {
+function encodeCatalog(entries) {
   const purchases = validateCatalog(entries);
   const data = JSON.stringify({ schemaVersion: SCHEMA_VERSION, purchases }, null, 2) + '\n';
   if (Buffer.byteLength(data) > MAX_JSON_BYTES) {
     throw new RangeError('catálogo ultrapassa limite de 1 MB');
   }
+  return data;
+}
+
+// Validate the would-be write without opening a lock or publishing a file.
+export async function previewCatalogUpdate(change, filename = defaultCatalogPath()) {
+  const purchases = await readCatalog(filename, { rejectUnknownFields: true, requireExisting: true, requireSingleLink: true });
+  encodeCatalog(await change(purchases));
+}
+
+async function writeCatalog(entries, filename, original = undefined) {
+  const data = encodeCatalog(entries);
   await mkdir(dirname(filename), { recursive: true, mode: 0o700 });
   await ensureWritableCatalog(filename);
   const temp = join(dirname(filename), '.warranty-' + randomUUID() + '.tmp');
@@ -134,7 +145,7 @@ async function writeCatalog(entries, filename, original = undefined) {
     if (created) await unlink(temp).catch(() => {});
     throw error;
   }
-  return purchases.length;
+  return entries.length;
 }
 
 // Keep the entire CLI read-modify-write under one filesystem lock.

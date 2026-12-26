@@ -35,6 +35,9 @@ with TemporaryDirectory() as folder:
     original = catalog.read_bytes()
     cli("backup", backup)
     assert backup.read_bytes() == original == catalog.read_bytes()
+    entries = set(base.iterdir())
+    assert cli("remove", "sample", "--simular") == "Simulação: 1 compra seria removida (com comprovante); catálogo não alterado.\n"
+    assert catalog.read_bytes() == original and set(base.iterdir()) == entries
     cli("remove", "sample")
     cli("validate", catalog_path=backup)
     cli("extract-receipt", "sample", recovered, catalog_path=backup)

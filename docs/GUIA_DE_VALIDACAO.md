@@ -52,3 +52,9 @@ remoção e criação externa do catálogo durante uma atualização. A operaç�
 recusa mudanças detectadas antes da publicação, limpa o temporário e preserva
 a versão externa; uma nova tentativa pode adquirir a trava. A comparação
 não é atômica com a substituição e não coordena editores externos.
+
+A prévia `remove ID --simular` aplica a mesma validação do catálogo e do
+limite serializado da remoção real, indicando comprovante presente sem
+exibir seus dados. Os testes verificam preservação de bytes, mtime e
+entradas do diretório, campos desconhecidos e catálogo compacto cujo
+resultado serializado excederia 1 MB. A prévia não garante escrita futura.

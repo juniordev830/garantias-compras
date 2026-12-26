@@ -56,3 +56,65 @@ test('refuses symlink catalog and backup destination without exposing paths', { 
     assert.equal(existsSync(out), false);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('removal preview preserves receipt and catalog, never creates a lock', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gx-preview-'));
+  try {
+    const file = join(dir, 'catalog.json'), receipt = join(dir, 'receipt.bin');
+    writeFileSync(receipt, Buffer.from([0, 255, 42]));
+    assert.equal(cli(file, 'add', 'fiction', 'PRIVATEPRODUCT', 'PRIVATESELLER', '2026-12-01', '30', '100').status, 0);
+    assert.equal(cli(file, 'attach', 'fiction', receipt).status, 0);
+    const before = readFileSync(file), entries = readdirSync(dir), mtime = statSync(file).mtimeMs;
+    const preview = cli(file, 'remove', 'fiction', '--simular');
+    assert.equal(preview.status, 0, preview.stderr);
+    assert.equal(preview.stdout, 'Simulação: 1 compra seria removida (com comprovante); catálogo não alterado.\n');
+    for (const args of [['remove', 'absent', '--simular'], ['remove', 'fiction', '--invalid'], ['remove', 'fiction', '--simular', '--simular']]) {
+      const denied = cli(file, ...args);
+      assert.notEqual(denied.status, 0);
+      assert.equal(denied.stdout, '');
+    }
+    assert.deepEqual(readFileSync(file), before);
+    assert.deepEqual(readdirSync(dir), entries);
+    assert.equal(statSync(file).mtimeMs, mtime);
+    const document = JSON.parse(before);
+    document.future = 'opaque';
+    writeFileSync(file, JSON.stringify(document));
+    const extended = readFileSync(file);
+    assert.notEqual(cli(file, 'remove', 'fiction', '--simular').status, 0);
+    assert.deepEqual(readFileSync(file), extended);
+    assert.deepEqual(readdirSync(dir), entries);
+    writeFileSync(file, before);
+    assert.equal(cli(file, 'remove', 'fiction').status, 0);
+    assert.deepEqual(JSON.parse(readFileSync(file)).purchases, []);
+    assert.equal(cli(file, 'add', 'simple', 'Produto', 'Loja', '2026-12-01', '30', '100').status, 0);
+    const withoutReceipt = readFileSync(file);
+    assert.equal(cli(file, 'remove', 'simple', '--simular').stdout,
+      'Simulação: 1 compra seria removida; catálogo não alterado.\n');
+    assert.deepEqual(readFileSync(file), withoutReceipt);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('removal preview rejects an oversized resulting canonical catalog', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gx-preview-size-'));
+  try {
+    const file = join(dir, 'catalog.json');
+    const purchases = Array.from({length: 2600}, (_, i) => ({
+      id: 'item' + i, product: 'Produto', seller: 'Loja', purchaseDate: '2026-12-01',
+      warrantyDays: 30, priceCents: 100, receiptNote: 'x'.repeat(200),
+    }));
+    const raw = JSON.stringify({schemaVersion: 1, purchases});
+    assert.ok(Buffer.byteLength(raw) < 1_000_000);
+    assert.ok(Buffer.byteLength(JSON.stringify({schemaVersion: 1, purchases: purchases.slice(1)}, null, 2)) > 1_000_000);
+    writeFileSync(file, raw);
+    assert.equal(cli(file, 'validate').status, 0);
+    const rejected = cli(file, 'remove', 'item0', '--simular');
+    assert.notEqual(rejected.status, 0);
+    assert.match(rejected.stderr, /1 MB/);
+    assert.equal(rejected.stdout, '');
+    assert.equal(readFileSync(file, 'utf8'), raw);
+    assert.deepEqual(readdirSync(dir), ['catalog.json']);
+    assert.notEqual(cli(file, 'remove', 'item0').status, 0);
+    assert.equal(readFileSync(file, 'utf8'), raw);
+    assert.deepEqual(readdirSync(dir), ['catalog.json']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
