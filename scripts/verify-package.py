@@ -33,6 +33,8 @@ with TemporaryDirectory() as folder:
     cli("add", "sample", "Produto", "Loja", "2026-12-01", "30", "100")
     cli("attach", "sample", receipt)
     original = catalog.read_bytes()
+    assert json.loads(cli("summary", "--as-of", "2026-12-01", "--json", "--somente-contagens")) == {"total": 1, "active": 1, "expiring": 1, "expired": 0}
+    assert catalog.read_bytes() == original
     cli("backup", backup)
     assert backup.read_bytes() == original == catalog.read_bytes()
     entries = set(base.iterdir())

@@ -335,6 +335,24 @@ test('summary reports counts and cents only for the same selection as list and C
     assert.deepEqual(JSON.parse(jsonWithoutPrice.stdout), {
       total: 2, active: 2, expiring: 2, expired: 0, nextExpiration: '2030-01-01',
     });
+    const countsOnly = runCli(file, ['summary', ...filters, '--somente-contagens']);
+    assert.equal(countsOnly.status, 0, countsOnly.stderr);
+    assert.equal(countsOnly.stdout, 'Compras: 2\nAtivas: 2\nVencendo: 2\nVencidas: 0\n');
+    const countsJson = runCli(file, ['summary', ...filters, '--json', '--somente-contagens']);
+    assert.equal(countsJson.status, 0, countsJson.stderr);
+    assert.deepEqual(JSON.parse(countsJson.stdout), { total: 2, active: 2, expiring: 2, expired: 0 });
+    const countsWithPriceFlag = runCli(file, ['summary', ...filters, '--json', '--sem-valor', '--somente-contagens']);
+    assert.equal(countsWithPriceFlag.status, 0, countsWithPriceFlag.stderr);
+    assert.equal(countsWithPriceFlag.stdout, countsJson.stdout);
+    const emptyCounts = runCli(file, ['summary', 'expired', ...ref, '--json', '--somente-contagens']);
+    assert.equal(emptyCounts.status, 0, emptyCounts.stderr);
+    assert.deepEqual(JSON.parse(emptyCounts.stdout), { total: 0, active: 0, expiring: 0, expired: 0 });
+    for (const extra of [['summary', '--somente-contagens', '--somente-contagens'],
+      ['list', '--somente-contagens'], ['export-csv', '--somente-contagens']]) {
+      const invalid = runCli(file, extra);
+      assert.equal(invalid.status, 1);
+      assert.equal(invalid.stdout, '');
+    }
     for (const extra of [['summary', '--sem-valor', '--sem-valor'], ['list', '--sem-valor']]) {
       const invalid = runCli(file, extra);
       assert.equal(invalid.status, 1);

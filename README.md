@@ -14,7 +14,7 @@ Organizador local em **Node.js 20+**, sem dependências externas, para cadastrar
 - Consulta de garantias vencidas, próximas de vencer e ainda válidas.
 - Anexo local opcional de comprovante binário por compra, com recuperação explícita sem sobrescrever arquivos.
 - Atualização e remoção por funções puras na biblioteca, com edição de compras pelo terminal.
-- Resumo de prazos, valor total e próxima data de vencimento.
+- Resumo de prazos, valor total e próxima data de vencimento, com opção restrita a contagens.
 - Persistência **local** em JSON versionado, com gravação via arquivo temporário.
 - Testes da biblioteca, armazenamento e comandos de terminal.
 - Exportação CSV de compras e prazos para planilhas, com proteção contra fórmulas e sem incluir anotações de comprovantes.
@@ -29,7 +29,7 @@ flowchart TD
     subgraph MAPA["Fluxo do projeto"]
         user(["Pessoa no terminal"])
         subgraph interaction ["INTERFACE E EXPORTAÇÃO"]
-            cli("Comandos, opções e erros discretos<br/>src/cli.js")
+            cli("Comandos, opções, resumo sem detalhes e erros discretos<br/>src/cli.js")
             csv("Exportação CSV e proteção visual<br/>src/export.js · report-text.js")
             cli -->|"executa export-csv"| csv
             receipt("Anexo opaco e recuperação segura<br/>src/receipt.js")
@@ -123,6 +123,12 @@ ou inválido é rejeitado antes de ler o catálogo.
 Acrescente `--sem-valor` a `summary` para compartilhar contagens e o próximo
 vencimento sem o total investido. Funciona tanto em texto como com `--json`
 e não altera o cadastro.
+
+Para compartilhar exclusivamente contagens, use `summary --somente-contagens`
+(com `--json` quando necessário). A saída contém apenas total, ativas, vencendo
+e vencidas, sem valor, datas, IDs, nomes ou notas. Os filtros permanecem ativos;
+a opção não altera o catálogo e não elimina possíveis inferências a partir dos
+próprios totais. Pode ser combinada com `--sem-valor` sem mudar o resultado.
 
 ## Simular uma remoção
 
@@ -408,7 +414,7 @@ Veja a [especificação](docs/specs/001-data-de-referencia.md).
 
 
 Para usar o resumo em scripts, acrescente `--json` ao comando `summary`.
-A saída usa os mesmos filtros do resumo em texto e inclui contagens, investimento
+Por padrão, a saída usa os mesmos filtros do resumo em texto e inclui contagens, investimento
 total em centavos (`totalPriceCents`) e o próximo vencimento (`nextExpiration`,
 ou `null` se não houver), sem nomes de produtos, lojas ou notas. A consulta não
 altera o catálogo. Sem `--json`, a saída continua em texto.
