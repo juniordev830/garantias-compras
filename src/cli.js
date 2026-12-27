@@ -14,7 +14,7 @@ const HELP = [
   '  node src/cli.js show ID [--as-of AAAA-MM-DD] [--json]',
   '  node src/cli.js edit ID CAMPO VALOR [CAMPO VALOR ...]',
   '  node src/cli.js expiring [DIAS] [BUSCA] [--as-of AAAA-MM-DD] [--by-day|--by-day-json]',
-  '  node src/cli.js summary [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--json] [--sem-valor]',
+  '  node src/cli.js summary [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--json] [--sem-valor] [--somente-contagens]',
   '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--sem-vendedor] [--sem-valor]',
   '  node src/cli.js remove ID [--simular]',
   '  node src/cli.js validate',
@@ -37,7 +37,7 @@ function parseInteger(value, label) {
   return parsed;
 }
 
-function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allowJson = false, allowCsvColumns = false, allowOmitPrice = allowCsvColumns, allowOnlyPurchased = false } = {}) {
+function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allowJson = false, allowCsvColumns = false, allowOmitPrice = allowCsvColumns, allowOnlyPurchased = false, allowCountsOnly = false } = {}) {
   let today;
   let byDay;
   let withinDays;
@@ -45,6 +45,7 @@ function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allo
   let omitSeller = false;
   let omitPrice = false;
   let onlyPurchased = false;
+  let countsOnly = false;
   const positionals = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--') {
@@ -59,6 +60,11 @@ function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allo
     if (allowByDay && (args[i] === '--by-day' || args[i] === '--by-day-json')) {
       if (byDay) throw new RangeError('Escolha --by-day ou --by-day-json uma única vez');
       byDay = args[i];
+      continue;
+    }
+    if (allowCountsOnly && args[i] === '--somente-contagens') {
+      if (countsOnly) throw new RangeError('Use --somente-contagens uma única vez');
+      countsOnly = true;
       continue;
     }
     if (allowOmitPrice && args[i] === '--sem-valor') {
@@ -95,7 +101,7 @@ function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allo
     }
     today = parseCalendarDate(args[++i]);
   }
-  return { positionals, today, byDay, withinDays, json, omitSeller, omitPrice, onlyPurchased };
+  return { positionals, today, byDay, withinDays, json, omitSeller, omitPrice, onlyPurchased, countsOnly };
 }
 
 function formatMoney(cents) {
@@ -147,7 +153,7 @@ function displaySummary(summary) {
   console.log('Vencendo: ' + summary.expiring);
   console.log('Vencidas: ' + summary.expired);
   if (summary.totalPriceCents !== undefined) console.log('Investimento: R$ ' + formatMoney(summary.totalPriceCents));
-  console.log('Próximo vencimento: ' + (summary.nextExpiration || 'nenhum'));
+  if (summary.nextExpiration !== undefined) console.log('Próximo vencimento: ' + (summary.nextExpiration || 'nenhum'));
 }
 
 export async function run(args) {
@@ -293,9 +299,9 @@ export async function run(args) {
     case 'list':
     case 'export-csv':
     case 'summary': {
-      const { positionals, today, withinDays, json, omitSeller, omitPrice, onlyPurchased } = readQueryArgs(rest, {
+      const { positionals, today, withinDays, json, omitSeller, omitPrice, onlyPurchased, countsOnly } = readQueryArgs(rest, {
         allowWithinDays: true, allowJson: command === 'summary', allowCsvColumns: command === 'export-csv', allowOmitPrice: command !== 'list',
-        allowOnlyPurchased: true,
+        allowOnlyPurchased: true, allowCountsOnly: command === 'summary',
       });
       if (positionals.length > 2 || (command !== 'list' && positionals.length &&
           !WARRANTY_STATUSES.includes(positionals[0]))) {
@@ -306,8 +312,11 @@ export async function run(args) {
       if (command === 'list') display(listWarranties(catalog, options));
       else if (command === 'export-csv') process.stdout.write(exportWarrantiesCsv(catalog, { ...options, omitSeller, omitPrice }));
       else {
-        const summary = summarizeWarranties(catalog, today, options);
-        if (omitPrice) delete summary.totalPriceCents;
+        const result = summarizeWarranties(catalog, today, options);
+        // Explicit allowlist: future summary details must not leak into counts-only output.
+        const { total, active, expiring, expired } = result;
+        const summary = countsOnly ? { total, active, expiring, expired } : result;
+        if (omitPrice && !countsOnly) delete summary.totalPriceCents;
         if (json) console.log(JSON.stringify(summary));
         else displaySummary(summary);
       }
