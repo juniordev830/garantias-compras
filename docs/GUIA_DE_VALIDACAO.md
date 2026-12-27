@@ -41,7 +41,7 @@ catálogo ausente ou corrompido e links no componente final. O backup não
 substitui o arquivo original. Em POSIX, arquivos novos usam 0600; catálogos
 e cópias antigas devem ter suas permissões revisadas pelo proprietário.
 O armazenamento permanece em claro. Execute também
-`python3 scripts/verify-package.py` para validar o candidato isolado e
+`python3 scripts/verify-package.py` para validar o candidato isolado, incluindo recusa de links e alterações detectadas nas fontes fictícias durante a leitura, e
 `node scripts/benchmark.mjs` para obter medições locais.
 
 

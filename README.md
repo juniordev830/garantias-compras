@@ -53,6 +53,10 @@ flowchart TD
         storage -->|"valida registros"| catalog
         cli -->|"opera e consulta"| catalog
         csv -->|"lista compras filtradas"| catalog
+        subgraph distribution ["DISTRIBUIÇÃO INTERNA"]
+            sources("Fontes permitidas") --> pack("Leitura verificada<br/>scripts/package.py")
+            pack --> candidate("ZIP e manifesto SHA-256")
+        end
         data ~~~ rules
     end
 
@@ -63,6 +67,7 @@ flowchart TD
     class cli,csv,receipt blue
     class catalog,warranty green
     class storage,json,backup peach
+    class sources,pack,candidate green
     class user rose
     style interaction fill:#dce7fa,stroke:#5975a2,color:#17243b,rx:12px,ry:12px
     style rules fill:#dceee5,stroke:#537b66,color:#17243b,rx:12px,ry:12px
@@ -322,7 +327,11 @@ node scripts/benchmark.mjs
 ```
 
 O segundo comando verifica duas compilações do ZIP, manifesto SHA-256 e fluxo de
-cadastro, anexo, backup e recuperação no pacote extraído. O terceiro mede a
+cadastro, anexo, backup e recuperação no pacote extraído. O empacotador recusa
+arquivos não regulares, links simbólicos, múltiplos links físicos e alterações
+detectadas por comparação de identidade e metadados no início e fim da leitura.
+Essas verificações não bloqueiam escritores externos nem garantem um snapshot
+atômico do projeto; use diretórios de trabalho confiáveis. O terceiro mede a
 mediana de cinco amostras após aquecimento, incluindo leitura, resumo e CSV com
 dados fictícios. No Linux/Node 24.24.0 em ambiente compartilhado de teste,
 mediram-se 1,69 ms/100, 12,73 ms/1.000 e 32,63 ms/3.000 registros. Esses números
