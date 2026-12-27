@@ -45,6 +45,9 @@ flowchart TD
             storage("Leitura e atualização com bloqueio<br/>Recusa aliases na escrita<br/>src/storage.js")
             json[("Catálogo local<br/>JSON sem campos duplicados")]
             storage <-->|"lê e substitui"| json
+            stable("Leitura limitada e conferência de metadados<br/>src/stable-read.js")
+            storage -->|"confere leitura"| stable
+            receipt -->|"confere leitura"| stable
             backup[("Cópia validada JSON")]
             storage -->|"backup exclusivo"| backup
         end
@@ -66,7 +69,7 @@ flowchart TD
     classDef rose fill:#fff1f7,stroke:#975d80,color:#17243b
     class cli,csv,receipt blue
     class catalog,warranty green
-    class storage,json,backup peach
+    class storage,json,backup,stable peach
     class sources,pack,candidate green
     class user rose
     style interaction fill:#dce7fa,stroke:#5975a2,color:#17243b,rx:12px,ry:12px
@@ -80,7 +83,7 @@ A [CLI](src/cli.js) usa a camada de [armazenamento](src/storage.js) para ler o J
 e gravar alterações sob trava, via arquivo temporário. As [regras do catálogo](src/catalog.js)
 validam, filtram e resumem os registros usando o [cálculo de prazos](src/warranty.js).
 O [exportador](src/export.js) reaproveita a listagem filtrada e devolve CSV ao terminal,
-sem modificar o catálogo. O [módulo de comprovantes](src/receipt.js) lê bytes limitados de arquivos regulares, valida o conteúdo e permite recuperar uma cópia para um novo caminho. Todo o fluxo é local, sem servidor.
+sem modificar o catálogo. O [módulo de comprovantes](src/receipt.js) lê bytes limitados de arquivos regulares, valida o conteúdo e permite recuperar uma cópia para um novo caminho. Ambos compartilham a [leitura verificada](src/stable-read.js), que recusa diferenças nos metadados do descritor durante a leitura. Todo o fluxo é local, sem servidor.
 
 ## Executar
 
@@ -206,7 +209,7 @@ Exemplo completo com uma compra e arquivo **fictícios**:
 
 O exemplo define `GX_WARRANTY_CATALOG` apenas na subsessão. Cada compra aceita um arquivo
 regular não vazio de até 256 KiB. Os bytes são opacos (não executados, abertos
-nem interpretados); não se registra o caminho original ou nome do arquivo.
+nem interpretados); não se registra o caminho original ou nome do arquivo. Alterações detectadas no arquivo durante a leitura recusam o anexo sem gravar no catálogo.
 O campo opcional `receiptAttachment` guarda Base64 e SHA-256, verificados
 antes de ler ou editar o catálogo. Compras antigas sem anexo continuam válidas.
 O limite global de 1 MB do JSON inclui os anexos e pode impedir novos anexos
@@ -255,12 +258,12 @@ Por padrão, o catálogo é armazenado em:
 É possível configurar outro caminho local usando a variável de ambiente `GX_WARRANTY_CATALOG`. O arquivo é criado com permissões restritas em sistemas compatíveis. Não envie catálogos reais ao GitHub; eles podem conter informações pessoais e comerciais.
 
 O JSON aceita até 1 MB em UTF-8 válido. O caminho precisa apontar para um arquivo regular: pastas e pipes nomeados não são catálogos e são recusados na leitura. Se a leitura detectar bytes inválidos,
-consultas e alterações falham sem sobrescrever o catálogo original. Campos JSON duplicados em qualquer objeto (inclusive nomes equivalentes por escapes Unicode) também são recusados antes de consultas, backup ou alterações; o arquivo ambíguo permanece intacto, para correção consciente de qual valor manter.
+consultas e alterações falham sem sobrescrever o catálogo original. O descritor é conferido antes e depois da leitura (tamanho, identidade, vínculos, modo e datas de modificação/alteração); se houver diferença detectável, consultas, backup e alterações falham sem publicar dados e podem ser repetidos. Campos JSON duplicados em qualquer objeto (inclusive nomes equivalentes por escapes Unicode) também são recusados antes de consultas, backup ou alterações; o arquivo ambíguo permanece intacto, para correção consciente de qual valor manter.
 Se o arquivo tiver campos desconhecidos na raiz ou em uma compra, as consultas
 continuam disponíveis. Os comandos de escrita recusam a alteração para não
 descartar esses dados ao regravar o catálogo.
 
-Os comandos de escrita (`add`, `edit`, `remove`, `attach`, `detach`) usam uma trava no diretório ao lado do JSON para não sobrescrever atualizações de outro terminal. Se o catálogo estiver em uso, o comando falha sem gravar; aguarde e tente de novo. Consultas e exportações continuam disponíveis. Use um único caminho para o catálogo, em disco local. A validação para edição e as operações de escrita recusam catálogos com múltiplos links físicos (hard links): substituir apenas um nome deixaria o outro com a versão antiga, inclusive com comprovantes removidos nesta versão. Consultas e backup ainda podem ler esses arquivos; preserve uma cópia independente usando `backup` em destino novo e use essa cópia para edição. A operação não apaga aliases ou cópias antigas. Antes de publicar uma atualização, o escritor compara os bytes (ou a ausência) do catálogo com a leitura original e recusa alterações externas detectadas, inclusive criação ou remoção durante a operação. O temporário é limpo e a versão externa é preservada. A conferência não é uma comparação e troca atômica: a trava não coordena versões antigas, edição manual do JSON ou sincronização em rede, e o diretório deve permanecer confiável.
+Os comandos de escrita (`add`, `edit`, `remove`, `attach`, `detach`) usam uma trava no diretório ao lado do JSON para não sobrescrever atualizações de outro terminal. Se o catálogo estiver em uso, o comando falha sem gravar; aguarde e tente de novo. Consultas e exportações não exigem a trava; se uma substituição concorrente invalidar os metadados do descritor durante a leitura, repita o comando. Use um único caminho para o catálogo, em disco local. A validação para edição e as operações de escrita recusam catálogos com múltiplos links físicos (hard links): substituir apenas um nome deixaria o outro com a versão antiga, inclusive com comprovantes removidos nesta versão. Consultas e backup ainda podem ler esses arquivos; preserve uma cópia independente usando `backup` em destino novo e use essa cópia para edição. A operação não apaga aliases ou cópias antigas. Antes de publicar uma atualização, o escritor compara os bytes (ou a ausência) do catálogo com a leitura original e recusa alterações externas detectadas, inclusive criação ou remoção durante a operação. O temporário é limpo e a versão externa é preservada. A conferência não é uma comparação e troca atômica: a trava não coordena versões antigas, edição manual do JSON ou sincronização em rede, e o diretório deve permanecer confiável.
 
 Se o processo for interrompido à força, a pasta vazia `compras.json.lock` (ou `<caminho-do-catálogo>.lock`) pode permanecer. Só remova essa pasta depois de confirmar que nenhum processo está usando o catálogo. Preserve o arquivo JSON.
 
@@ -313,7 +316,7 @@ A leitura recusa links simbólicos no componente final do caminho do catálogo;
 use pastas sob controle do usuário. Não há defesa contra alterações maliciosas
 em diretórios-pai nem garantia de durabilidade do diretório após perda de energia.
 A validação de backup preserva campos adicionais em vez de descartá-los;
-edições continuam recusando campos opacos.
+edições continuam recusando campos opacos. A cópia é rejeitada se a leitura detectar alteração no arquivo, inclusive em caso de substituição concorrente; repita o comando. A conferência de metadados não constitui snapshot transacional contra editores externos e depende do sistema de arquivos e de diretórios confiáveis.
 
 ## Candidato de distribuição e medição
 

@@ -2,7 +2,7 @@
 
 ## Objetivo e fluxo
 
-Cadastro local de compras e vencimentos de garantias. catalog.js valida as compras e mantém operações de catálogo. warranty.js calcula o prazo, storage.js persiste e export.js gera CSV.
+Cadastro local de compras e vencimentos de garantias. catalog.js valida as compras e mantém operações de catálogo. warranty.js calcula o prazo, storage.js persiste e export.js gera CSV. A leitura do catálogo e dos anexos compartilha stable-read.js para conferir metadados do descritor antes e após a leitura limitada. Não há snapshot transacional de arquivos modificados por terceiros.
 
 **Tecnologias identificadas** · JavaScript, Node.js.
 
@@ -16,6 +16,8 @@ Cadastro local de compras e vencimentos de garantias. catalog.js valida as compr
 | [src/cli.js](../src/cli.js) | Ponto de leitura para entrada ou composição | `parseInteger`, `formatMoney`, `display`, `run` |
 | [src/export.js](../src/export.js) | Implementação | `csvField`, `exportWarrantiesCsv` |
 | [src/storage.js](../src/storage.js) | Implementação | `defaultCatalogPath`, `loadCatalog`, `saveCatalog` |
+| [src/stable-read.js](../src/stable-read.js) | Leitura limitada verificada | `readStableBytes` |
+| [src/receipt.js](../src/receipt.js) | Anexo e recuperação | `readReceipt`, `validateReceipt`, `extractReceipt` |
 | [src/warranty.js](../src/warranty.js) | Implementação | `daysUntilWarrantyExpires` |
 
 ## Configuração e referências

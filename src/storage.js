@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { validateCatalog } from './catalog.js';
+import { readStableBytes } from './stable-read.js';
 
 const MAX_JSON_BYTES = 1_000_000;
 const SCHEMA_VERSION = 1;
@@ -16,7 +17,7 @@ export function defaultCatalogPath() {
 function requireUnaliasedCatalog(stat) {
   // A path-based lock cannot coordinate two distinct hard-link names; moreover,
   // atomic replacement would leave the other name pointing at the old receipt bytes.
-  if (stat.nlink !== 1) throw new RangeError('catálogo possui links físicos; use uma cópia independente');
+  if (stat.nlink !== 1 && stat.nlink !== 1n) throw new RangeError('catálogo possui links físicos; use uma cópia independente');
 }
 
 // JSON.parse accepts duplicate members (last value wins), which could silently
@@ -47,43 +48,32 @@ function requireUniqueJsonMembers(raw) {
 }
 
 async function readCatalog(filename, { rejectUnknownFields = false, requireExisting = false, snapshot = false, requireSingleLink = false } = {}) {
-  let file;
+  let before;
   try {
-    const before = await lstat(filename);
-    if (!before.isFile()) throw new RangeError('catálogo deve ser um arquivo regular');
-    if (requireSingleLink) requireUnaliasedCatalog(before);
-    file = await open(filename, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0));
-    try {
-      const actual = await file.stat();
-      if (!actual.isFile() || actual.dev !== before.dev || actual.ino !== before.ino) {
-        throw new RangeError('catálogo alterado durante abertura');
-      }
-      if (requireSingleLink) requireUnaliasedCatalog(actual);
-    } catch (error) {
-      await file.close();
-      throw error;
-    }
+    before = await lstat(filename, { bigint: true });
   } catch (error) {
     if (error.code === 'ENOENT' && !requireExisting) return snapshot ? { purchases: [], bytes: null } : [];
     throw error;
   }
-  const buffer = Buffer.allocUnsafe(MAX_JSON_BYTES + 1);
-  let size = 0;
+  if (!before.isFile()) throw new RangeError('catálogo deve ser um arquivo regular');
+  if (requireSingleLink) requireUnaliasedCatalog(before);
+  const file = await open(filename, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0));
+  let bytes;
   try {
-    if (!(await file.stat()).isFile()) throw new RangeError('catálogo deve ser um arquivo regular');
-    while (size < buffer.length) {
-      const { bytesRead } = await file.read(buffer, size, buffer.length - size, null);
-      if (!bytesRead) break;
-      size += bytesRead;
+    const actual = await file.stat({ bigint: true });
+    if (!actual.isFile() || actual.dev !== before.dev || actual.ino !== before.ino) {
+      throw new RangeError('catálogo alterado durante abertura');
     }
+    if (requireSingleLink) requireUnaliasedCatalog(actual);
+    bytes = await readStableBytes(file, actual, MAX_JSON_BYTES);
   } finally {
     await file.close();
   }
-  if (size > MAX_JSON_BYTES) throw new RangeError('arquivo do catálogo muito grande');
+  if (bytes.length > MAX_JSON_BYTES) throw new RangeError('arquivo do catálogo muito grande');
   let raw;
   try {
     // Keep the prior JSON behavior for a leading BOM; reject malformed bytes.
-    raw = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer.subarray(0, size));
+    raw = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
     throw new SyntaxError('catálogo contém UTF-8 inválido');
   }
@@ -105,7 +95,7 @@ async function readCatalog(filename, { rejectUnknownFields = false, requireExist
   )) {
     throw new RangeError('catálogo contém campos desconhecidos; nenhuma alteração gravada');
   }
-  return snapshot ? { purchases, bytes: buffer.subarray(0, size) } : purchases;
+  return snapshot ? { purchases, bytes } : purchases;
 }
 
 export async function loadCatalog(filename = defaultCatalogPath()) {

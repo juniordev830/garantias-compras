@@ -121,3 +121,55 @@ for (const scenario of ['alterado', 'removido', 'criado']) {
     });
   });
 }
+
+// Inject an external, same-length write after a confirmed descriptor read.
+// This is deterministic and does not depend on scheduling a live racing process.
+test('readers refuse detected in-place changes while reading catalog or receipt', async () => {
+  await withTempFile(async (file) => {
+    await saveCatalog([example], file);
+    const original = await readFile(file);
+    const external = Buffer.from(original.toString('utf8').replace('Monitor', 'Produto'));
+    assert.equal(original.length, external.length);
+    const backup = file + '.backup';
+    const { open, utimes } = await import('node:fs/promises');
+    const { backupCatalog, validateStoredCatalog } = await import('../src/storage.js');
+    const { readReceipt } = await import('../src/receipt.js');
+    const probe = await open(file, 'r');
+    const prototype = Object.getPrototypeOf(probe);
+    const read = prototype.read;
+    await probe.close();
+    let changed;
+    try {
+      for (const operation of [
+        () => loadCatalog(file),
+        () => validateStoredCatalog(file),
+        () => backupCatalog(backup, file),
+        () => updateCatalog(entries => entries, file),
+        () => readReceipt(file),
+      ]) {
+        await writeFile(file, original);
+        changed = false;
+        prototype.read = async function (...args) {
+          const result = await read.apply(this, args);
+          if (!changed && result.bytesRead > 0) {
+            changed = true;
+            await writeFile(file, external);
+            // Guarantee a distinct mtime even on coarse timestamp filesystems.
+            await utimes(file, new Date('2000-01-01Z'), new Date('2000-01-01Z'));
+          }
+          return result;
+        };
+        try {
+          await assert.rejects(operation, /alterad|comprovante deve ser/);
+          assert.equal(changed, true);
+          assert.deepEqual(await readFile(file), external);
+          assert.deepEqual(await readdir(dirname(file)), ['catalog.json']);
+        } finally {
+          prototype.read = read;
+        }
+      }
+    } finally {
+      prototype.read = read;
+    }
+  });
+});

@@ -60,3 +60,5 @@ entradas do diretório, campos desconhecidos e catálogo compacto cujo
 resultado serializado excederia 1 MB. A prévia não garante escrita futura.
 
 Verifique também campos JSON duplicados na raiz, nas compras e em objetos aninhados, inclusive nomes equivalentes após decodificar escapes Unicode: validação, consultas, exportações e alterações devem falhar sem modificar bytes ou divulgar valores, e o backup validado não deve criar arquivo.
+
+Teste leituras com uma alteração externa de mesmo tamanho depois de obter bytes do descritor, determinando um mtime diferente. Consulta, validação, backup, atualização e leitura de comprovante devem recusar a leitura, sem publicar cópia, alterar a versão externa ou deixar temporários/travas.
