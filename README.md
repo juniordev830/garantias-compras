@@ -43,7 +43,7 @@ flowchart TD
         end
         subgraph data ["PERSISTÊNCIA LOCAL"]
             storage("Leitura e atualização com bloqueio<br/>Recusa aliases na escrita<br/>src/storage.js")
-            json[("Catálogo local<br/>JSON")]
+            json[("Catálogo local<br/>JSON sem campos duplicados")]
             storage <-->|"lê e substitui"| json
             backup[("Cópia validada JSON")]
             storage -->|"backup exclusivo"| backup
@@ -255,7 +255,7 @@ Por padrão, o catálogo é armazenado em:
 É possível configurar outro caminho local usando a variável de ambiente `GX_WARRANTY_CATALOG`. O arquivo é criado com permissões restritas em sistemas compatíveis. Não envie catálogos reais ao GitHub; eles podem conter informações pessoais e comerciais.
 
 O JSON aceita até 1 MB em UTF-8 válido. O caminho precisa apontar para um arquivo regular: pastas e pipes nomeados não são catálogos e são recusados na leitura. Se a leitura detectar bytes inválidos,
-consultas e alterações falham sem sobrescrever o catálogo original.
+consultas e alterações falham sem sobrescrever o catálogo original. Campos JSON duplicados em qualquer objeto (inclusive nomes equivalentes por escapes Unicode) também são recusados antes de consultas, backup ou alterações; o arquivo ambíguo permanece intacto, para correção consciente de qual valor manter.
 Se o arquivo tiver campos desconhecidos na raiz ou em uma compra, as consultas
 continuam disponíveis. Os comandos de escrita recusam a alteração para não
 descartar esses dados ao regravar o catálogo.

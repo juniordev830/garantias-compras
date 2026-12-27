@@ -94,6 +94,17 @@ with TemporaryDirectory() as folder:
     original = catalog.read_bytes()
     assert json.loads(cli("summary", "--as-of", "2026-12-01", "--json", "--somente-contagens")) == {"total": 1, "active": 1, "expiring": 1, "expired": 0}
     assert catalog.read_bytes() == original
+    ambiguous = original.replace(b'"priceCents": 100', b'"priceCents": 200, "priceCents": 100')
+    assert ambiguous != original
+    catalog.write_bytes(ambiguous)
+    for args in (("validate",), ("export-csv",), ("edit", "sample", "seller", "Nova Loja")):
+        attempt = subprocess.run(["node", "src/cli.js", *args], cwd=extracted,
+                                 env={**os.environ, "GX_WARRANTY_CATALOG": str(catalog)},
+                                 capture_output=True, text=True, timeout=15)
+        assert attempt.returncode == 1 and attempt.stdout == ""
+        assert "campos JSON duplicados" in attempt.stderr
+        assert catalog.read_bytes() == ambiguous
+    catalog.write_bytes(original)
     cli("backup", backup)
     assert backup.read_bytes() == original == catalog.read_bytes()
     entries = set(base.iterdir())

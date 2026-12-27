@@ -780,3 +780,40 @@ test('Unicode direction and line controls cannot disguise the rendered warranty'
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('duplicate JSON members fail closed before reports or catalog writes', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-duplicate-members-'));
+  const file = join(folder, 'catalog.json');
+  try {
+    assert.equal(runCli(file, ['add', 'sample', 'Produto', 'Loja', '2026-12-01', '30', '100']).status, 0);
+    const original = readFileSync(file, 'utf8');
+    const malformed = [
+      original.replace('"schemaVersion": 1', '"schemaVersion": 1, "schemaVersion": 1'),
+      original.replace('"priceCents": 100', '"priceCents": 200, "price\\u0043ents": 100'),
+      original.replace('"product": "Produto"', '"product": "MarcadorConfidencial", "product": "Produto"'),
+      original.replace('"purchases": [', '"metadata": [{"tag": 1, "tag": 2}], "purchases": ['),
+    ];
+    for (const content of malformed) {
+      writeFileSync(file, content);
+      const destination = join(folder, 'backup.json');
+      for (const args of [['validate'], ['list'], ['export-csv'], ['summary'], ['backup', destination],
+        ['edit', 'sample', 'seller', 'Nova Loja'], ['remove', 'sample', '--simular']]) {
+        const result = runCli(file, args);
+        assert.equal(result.status, 1, args.join(' '));
+        assert.equal(result.stdout, '');
+        assert.doesNotMatch(result.stderr, /MarcadorConfidencial/);
+        if (args[0] !== 'backup') assert.match(result.stderr, /campos JSON duplicados/);
+        assert.equal(readFileSync(file, 'utf8'), content);
+        assert.equal(existsSync(destination), false);
+        assert.equal(existsSync(file + '.lock'), false);
+      }
+    }
+    // Repeated keys across distinct objects and JSON-like strings are valid.
+    writeFileSync(file, original);
+    assert.equal(runCli(file, ['add', 'second', 'Texto { "id": "id" }', 'Loja', '2026-12-01', '30', '100']).status, 0);
+    assert.match(runCli(file, ['validate']).stdout, /2 compra/);
+    assert.match(runCli(file, ['list']).stdout, /Texto \{ "id": "id" \}/);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
