@@ -2,6 +2,7 @@ import { constants } from 'node:fs';
 import { lstat, open, link, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
+import { readStableBytes } from './stable-read.js';
 
 const MAX_RECEIPT_BYTES = 256 * 1024;
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -24,22 +25,15 @@ export function validateReceipt(receipt) {
 
 export async function readReceipt(filename) {
   try {
-    const before = await lstat(filename);
+    const before = await lstat(filename, { bigint: true });
     if (!before.isFile()) throw new Error();
     const file = await open(filename, constants.O_RDONLY |
       (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0));
     try {
-      const actual = await file.stat();
+      const actual = await file.stat({ bigint: true });
       if (!actual.isFile() || actual.dev !== before.dev || actual.ino !== before.ino) throw new Error();
-      const buffer = Buffer.allocUnsafe(MAX_RECEIPT_BYTES + 1);
-      let size = 0;
-      while (size < buffer.length) {
-        const { bytesRead } = await file.read(buffer, size, buffer.length - size, null);
-        if (!bytesRead) break;
-        size += bytesRead;
-      }
-      if (!size || size > MAX_RECEIPT_BYTES) throw new Error();
-      const bytes = buffer.subarray(0, size);
+      const bytes = await readStableBytes(file, actual, MAX_RECEIPT_BYTES);
+      if (!bytes.length || bytes.length > MAX_RECEIPT_BYTES) throw new Error();
       return { base64: bytes.toString('base64'), sha256: digest(bytes) };
     } finally {
       await file.close();
