@@ -58,3 +58,5 @@ limite serializado da remoção real, indicando comprovante presente sem
 exibir seus dados. Os testes verificam preservação de bytes, mtime e
 entradas do diretório, campos desconhecidos e catálogo compacto cujo
 resultado serializado excederia 1 MB. A prévia não garante escrita futura.
+
+Verifique também campos JSON duplicados na raiz, nas compras e em objetos aninhados, inclusive nomes equivalentes após decodificar escapes Unicode: validação, consultas, exportações e alterações devem falhar sem modificar bytes ou divulgar valores, e o backup validado não deve criar arquivo.

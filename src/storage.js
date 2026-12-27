@@ -19,6 +19,33 @@ function requireUnaliasedCatalog(stat) {
   if (stat.nlink !== 1) throw new RangeError('catálogo possui links físicos; use uma cópia independente');
 }
 
+// JSON.parse accepts duplicate members (last value wins), which could silently
+// discard earlier purchase or receipt data on rewrite. Scan the already parsed
+// JSON lexically, comparing decoded keys within each object independently.
+function requireUniqueJsonMembers(raw) {
+  const scopes = [];
+  for (let i = 0; i < raw.length; i++) {
+    const character = raw[i];
+    if (character === '{') scopes.push(new Set());
+    else if (character === '[') scopes.push(null);
+    else if (character === '}' || character === ']') scopes.pop();
+    else if (character === '"') {
+      const start = i++;
+      while (raw[i] !== '"') {
+        if (raw[i] === '\\') i++;
+        i++;
+      }
+      let next = i + 1;
+      while (/[ \t\r\n]/.test(raw[next] ?? '')) next++;
+      if (raw[next] !== ':') continue;
+      const key = JSON.parse(raw.slice(start, i + 1));
+      const keys = scopes[scopes.length - 1];
+      if (keys.has(key)) throw new RangeError('catálogo contém campos JSON duplicados');
+      keys.add(key);
+    }
+  }
+}
+
 async function readCatalog(filename, { rejectUnknownFields = false, requireExisting = false, snapshot = false, requireSingleLink = false } = {}) {
   let file;
   try {
@@ -66,6 +93,7 @@ async function readCatalog(filename, { rejectUnknownFields = false, requireExist
   } catch {
     throw new SyntaxError('catálogo não contém JSON válido');
   }
+  requireUniqueJsonMembers(raw);
   if (!document || document.schemaVersion !== SCHEMA_VERSION || !Array.isArray(document.purchases)) {
     throw new RangeError('versão ou estrutura do catálogo inválida');
   }
