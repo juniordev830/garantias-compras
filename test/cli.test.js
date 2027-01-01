@@ -817,3 +817,143 @@ test('duplicate JSON members fail closed before reports or catalog writes', () =
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('CLI expiration interval works across all reports without changing the catalog', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-range-'));
+  const file = join(folder, 'storage.json');
+  try {
+    for (const [id, days] of [['before', '0'], ['start', '1'], ['end', '3'], ['after', '4']]) {
+      assert.equal(runCli(file, ['add', id, 'Produto ' + id, 'Loja', '2026-12-30', days, '100']).status, 0);
+    }
+    const before = readFileSync(file);
+    const options = ['--as-of', '2026-12-31', '--expires-between', '2026-12-31', '2027-01-02'];
+    for (const command of ['list', 'export-csv', 'expiring']) {
+      const out = runCli(file, [command, ...options]);
+      assert.equal(out.status, 0, out.stderr);
+      assert.match(out.stdout, /start/);
+      assert.match(out.stdout, /end/);
+      assert.doesNotMatch(out.stdout, /before|after/);
+    }
+    const summary = runCli(file, ['summary', '--json', ...options]);
+    assert.equal(summary.status, 0, summary.stderr);
+    assert.equal(JSON.parse(summary.stdout).total, 2);
+    const grouped = runCli(file, ['expiring', '--by-day-json', ...options]);
+    assert.equal(grouped.status, 0, grouped.stderr);
+    assert.deepEqual(JSON.parse(grouped.stdout), [
+      { vencimento: '2026-12-31', quantidade: 1 }, { vencimento: '2027-01-02', quantidade: 1 },
+    ]);
+    for (const invalid of [['--expires-between'], ['--expires-between', '2026-12-31'],
+      ['--expires-between', '2027-01-02', '2026-12-31'],
+      ['--expires-between', '2026-02-30', '2027-01-02'],
+      [...options, '--expires-between', '2026-12-31', '2027-01-02']]) {
+      const out = runCli(file, ['list', ...invalid]);
+      assert.equal(out.status, 1);
+      assert.equal(out.stdout, '');
+    }
+    assert.deepEqual(readFileSync(file), before);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('monthly summary groups filtered expiration dates privately and preserves source', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-monthly-'));
+  const file = join(folder, 'storage.json');
+  try {
+    for (const [id, date, days] of [
+      ['private-old', '2026-12-01', '29'],
+      ['private-today', '2026-12-01', '30'],
+      ['private-next', '2026-12-01', '31'],
+      ['private-later', '2026-12-01', '62'],
+      ['private-future', '2027-01-01', '0'],
+    ]) {
+      assert.equal(runCli(file, ['add', id, 'Produto Privado', 'Loja Privada', date, days, '12345', 'Nota Privada']).status, 0);
+    }
+    const before = readFileSync(file);
+    const options = ['--as-of', '2026-12-31', '--within-days', '1', '--by-month-json'];
+    const report = runCli(file, ['summary', ...options]);
+    assert.equal(report.status, 0, report.stderr);
+    assert.deepEqual(JSON.parse(report.stdout), [
+      { mes: '2026-12', total: 2, active: 1, expiring: 1, expired: 1 },
+      { mes: '2027-01', total: 2, active: 2, expiring: 2, expired: 0 },
+      { mes: '2027-02', total: 1, active: 1, expiring: 0, expired: 0 },
+    ]);
+    assert.doesNotMatch(report.stdout, /private|Privad|12345|price|nextExpiration/);
+    const filtered = runCli(file, ['summary', 'expiring', 'privado', ...options,
+      '--only-purchased', '--expires-between', '2027-01-01', '2027-01-01']);
+    assert.equal(filtered.status, 0, filtered.stderr);
+    assert.deepEqual(JSON.parse(filtered.stdout), [
+      { mes: '2027-01', total: 1, active: 1, expiring: 1, expired: 0 },
+    ]);
+    assert.deepEqual(JSON.parse(runCli(file, ['summary', 'all', 'inexistente', ...options]).stdout), []);
+    for (const arg of ['--by-month-json', '--json', '--somente-contagens', '--sem-valor']) {
+      const invalid = runCli(file, ['summary', ...options, arg]);
+      assert.equal(invalid.status, 1);
+      assert.equal(invalid.stdout, '');
+    }
+    assert.equal(runCli(file, ['list', '--by-month-json']).status, 1);
+    assert.deepEqual(readFileSync(file), before);
+    // A malformed record outside the filter must still stop the query.
+    const invalidCatalog = JSON.parse(before);
+    invalidCatalog.purchases[0].priceCents = -1;
+    writeFileSync(file, JSON.stringify(invalidCatalog));
+    const invalidBytes = readFileSync(file);
+    const invalid = runCli(file, ['summary', 'expiring', ...options, '--expires-between', '2027-01-01', '2027-01-01']);
+    assert.equal(invalid.status, 1);
+    assert.equal(invalid.stdout, '');
+    assert.deepEqual(readFileSync(file), invalidBytes);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('receipt coverage aggregates filtered statuses without leaking data or modifying catalog', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gx-warranty-receipt-coverage-'));
+  const file = join(folder, 'storage.json');
+  const receipt = join(folder, 'private-receipt.bin');
+  try {
+    writeFileSync(receipt, 'synthetic receipt marker');
+    for (const [id, days] of [['private-old', '0'], ['private-today', '1'], ['private-next', '2'], ['private-later', '40']]) {
+      assert.equal(runCli(file, ['add', id, 'Private Product', 'Private Seller', '2026-12-30', days, '12345', 'Private Note']).status, 0);
+    }
+    for (const id of ['private-old', 'private-next']) assert.equal(runCli(file, ['attach', id, receipt]).status, 0);
+    const before = readFileSync(file);
+    const opts = ['--as-of', '2026-12-31', '--within-days', '1', '--receipt-coverage-json'];
+    const output = runCli(file, ['summary', ...opts]);
+    assert.equal(output.status, 0, output.stderr);
+    assert.deepEqual(JSON.parse(output.stdout), {
+      total: 4, attached: 2, missing: 2,
+      byStatus: { expired: { attached: 1, missing: 0 }, expiring: { attached: 1, missing: 1 }, valid: { attached: 0, missing: 1 } },
+    });
+    assert.doesNotMatch(output.stdout, /private|Private|12345|synthetic|receipt marker|2026-/);
+    const filtered = runCli(file, ['summary', 'expiring', 'private', ...opts, '--expires-between', '2027-01-01', '2027-01-01']);
+    assert.equal(filtered.status, 0, filtered.stderr);
+    assert.deepEqual(JSON.parse(filtered.stdout), {
+      total: 1, attached: 1, missing: 0,
+      byStatus: { expired: { attached: 0, missing: 0 }, expiring: { attached: 1, missing: 0 }, valid: { attached: 0, missing: 0 } },
+    });
+    const empty = runCli(file, ['summary', 'all', 'absent', ...opts]);
+    assert.equal(empty.status, 0, empty.stderr);
+    assert.deepEqual(JSON.parse(empty.stdout), {
+      total: 0, attached: 0, missing: 0,
+      byStatus: { expired: { attached: 0, missing: 0 }, expiring: { attached: 0, missing: 0 }, valid: { attached: 0, missing: 0 } },
+    });
+    for (const option of ['--receipt-coverage-json', '--by-month-json', '--json', '--sem-valor', '--somente-contagens']) {
+      const invalid = runCli(file, ['summary', ...opts, option]);
+      assert.equal(invalid.status, 1);
+      assert.equal(invalid.stdout, '');
+    }
+    assert.equal(runCli(file, ['list', '--receipt-coverage-json']).status, 1);
+    assert.deepEqual(readFileSync(file), before);
+    const malformed = JSON.parse(before);
+    malformed.purchases[0].priceCents = -1;
+    writeFileSync(file, JSON.stringify(malformed));
+    const bytes = readFileSync(file);
+    const invalid = runCli(file, ['summary', 'valid', ...opts]);
+    assert.equal(invalid.status, 1);
+    assert.equal(invalid.stdout, '');
+    assert.deepEqual(readFileSync(file), bytes);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

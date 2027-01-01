@@ -1,6 +1,6 @@
 import { constants } from 'node:fs';
 import { open, rename, mkdir, unlink, rmdir, lstat, link } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { validateCatalog } from './catalog.js';
@@ -107,6 +107,15 @@ export async function validateStoredCatalog(filename = defaultCatalogPath()) {
   return (await readCatalog(filename, { rejectUnknownFields: true, requireExisting: true, requireSingleLink: true })).length;
 }
 
+// Reject ambiguous parent traversal before resolve/mkdir can erase it. On POSIX
+// a backslash is an ordinary filename character, not a directory separator.
+function requireUnambiguousWritePath(filename) {
+  const components = filename.split(sep === '\\' ? /[\\/]/ : '/');
+  if (components.includes('..')) {
+    throw new RangeError('caminho de edição não permite segmentos ..; indique o caminho direto do catálogo');
+  }
+}
+
 async function ensureWritableCatalog(filename) {
   try {
     const existing = await lstat(filename);
@@ -118,6 +127,7 @@ async function ensureWritableCatalog(filename) {
 }
 
 export async function saveCatalog(entries, filename = defaultCatalogPath()) {
+  requireUnambiguousWritePath(filename);
   return writeCatalog(entries, filename);
 }
 
@@ -132,6 +142,7 @@ function encodeCatalog(entries) {
 
 // Validate the would-be write without opening a lock or publishing a file.
 export async function previewCatalogUpdate(change, filename = defaultCatalogPath()) {
+  requireUnambiguousWritePath(filename);
   const purchases = await readCatalog(filename, { rejectUnknownFields: true, requireExisting: true, requireSingleLink: true });
   encodeCatalog(await change(purchases));
 }
@@ -168,6 +179,7 @@ async function writeCatalog(entries, filename, original = undefined) {
 
 // Keep the entire CLI read-modify-write under one filesystem lock.
 export async function updateCatalog(change, filename = defaultCatalogPath()) {
+  requireUnambiguousWritePath(filename);
   const file = resolve(filename);
   const lock = file + '.lock';
   await mkdir(dirname(file), { recursive: true, mode: 0o700 });

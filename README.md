@@ -11,7 +11,7 @@ Organizador local em **Node.js 20+**, sem dependências externas, para cadastrar
 - Listagem ordenada por vencimento com pesquisa por ID, produto ou loja. A busca
   ignora maiúsculas e minúsculas e reconhece a mesma letra acentuada mesmo quando
   o texto vem de fontes com representações Unicode diferentes.
-- Consulta de garantias vencidas, próximas de vencer e ainda válidas.
+- Consulta de garantias vencidas, próximas de vencer e ainda válidas, inclusive por intervalo de vencimento.
 - Anexo local opcional de comprovante binário por compra, com recuperação explícita sem sobrescrever arquivos.
 - Atualização e remoção por funções puras na biblioteca, com edição de compras pelo terminal.
 - Resumo de prazos, valor total e próxima data de vencimento, com opção restrita a contagens.
@@ -29,14 +29,14 @@ flowchart TD
     subgraph MAPA["Fluxo do projeto"]
         user(["Pessoa no terminal"])
         subgraph interaction ["INTERFACE E EXPORTAÇÃO"]
-            cli("Comandos, opções, resumo sem detalhes e erros discretos<br/>src/cli.js")
+            cli("Comandos, opções, resumo sem detalhes, por mês ou cobertura de anexos e erros discretos<br/>src/cli.js")
             csv("Exportação CSV e proteção visual<br/>src/export.js · report-text.js")
             cli -->|"executa export-csv"| csv
             receipt("Anexo opaco e recuperação segura<br/>src/receipt.js")
             cli -->|"anexa ou extrai sob pedido"| receipt
         end
         subgraph rules ["REGRAS E PRAZOS"]
-            catalog("Regras do catálogo<br/>src/catalog.js")
+            catalog("Regras do catálogo, filtros por data e resumo<br/>src/catalog.js")
             warranty("Datas de garantia<br/>src/warranty.js")
             catalog -->|"calcula prazos"| warranty
             catalog -->|"valida anexo e SHA-256"| receipt
@@ -57,8 +57,8 @@ flowchart TD
         cli -->|"opera e consulta"| catalog
         csv -->|"lista compras filtradas"| catalog
         subgraph distribution ["DISTRIBUIÇÃO INTERNA"]
-            sources("Fontes permitidas") --> pack("Leitura verificada<br/>scripts/package.py")
-            pack --> candidate("ZIP e manifesto SHA-256")
+            sources("Fontes permitidas") --> pack("Leitura limitada e reconferência<br/>scripts/package.py")
+            pack --> candidate("ZIP e manifesto SHA-256<br/>publicação exclusiva")
         end
         data ~~~ rules
     end
@@ -137,6 +137,39 @@ Para compartilhar exclusivamente contagens, use `summary --somente-contagens`
 e vencidas, sem valor, datas, IDs, nomes ou notas. Os filtros permanecem ativos;
 a opção não altera o catálogo e não elimina possíveis inferências a partir dos
 próprios totais. Pode ser combinada com `--sem-valor` sem mudar o resultado.
+
+Para descobrir lacunas nos comprovantes anexados, sem divulgar compras:
+
+```bash
+node src/cli.js summary --receipt-coverage-json --as-of 2026-12-31 --within-days 30
+```
+
+O objeto JSON contém `total`, `attached`, `missing` e `byStatus`,
+com contagens de anexos presentes e ausentes em cada estado exclusivo
+(`expired`, `expiring`, `valid`), incluindo zeros. Os filtros de busca,
+status, data e período são aplicados à seleção validada. A presença indica
+somente anexo registrado e validado pelo catálogo; não comprova origem,
+legibilidade, validade fiscal ou cobertura contratual. Notas de recibo não
+contam como anexos. Não são retornados IDs, nomes, datas, preços ou bytes
+de comprovantes; os totais não garantem anonimização. O catálogo permanece
+intacto e não se combina esse formato com os outros formatos de resumo.
+
+Para planejar vencimentos por mês, use:
+
+```bash
+node src/cli.js summary --by-month-json --as-of 2026-12-31 --within-days 60
+```
+
+A resposta é um array JSON em ordem cronológica, com `mes`, `total`,
+`active` (inclui vencendo), `expiring` e `expired` por mês **de vencimento**.
+A janela, busca e demais filtros são aplicados antes da agregação; meses
+sem compras são omitidos e uma seleção vazia retorna `[]`. Os estados
+refletem a data de referência, não estados históricos em cada mês.
+O formato omite IDs, produtos, vendedores, notas, anexos, preços e dias
+individuais. Meses e contagens podem revelar informações agregadas.
+Não combine com `--json`, `--somente-contagens` ou `--sem-valor`, pois o
+formato já é JSON somente com contagens e mês. A consulta valida o
+catálogo inteiro e não modifica os dados.
 
 ## Simular uma remoção
 
@@ -263,7 +296,7 @@ Se o arquivo tiver campos desconhecidos na raiz ou em uma compra, as consultas
 continuam disponíveis. Os comandos de escrita recusam a alteração para não
 descartar esses dados ao regravar o catálogo.
 
-Os comandos de escrita (`add`, `edit`, `remove`, `attach`, `detach`) usam uma trava no diretório ao lado do JSON para não sobrescrever atualizações de outro terminal. Se o catálogo estiver em uso, o comando falha sem gravar; aguarde e tente de novo. Consultas e exportações não exigem a trava; se uma substituição concorrente invalidar os metadados do descritor durante a leitura, repita o comando. Use um único caminho para o catálogo, em disco local. A validação para edição e as operações de escrita recusam catálogos com múltiplos links físicos (hard links): substituir apenas um nome deixaria o outro com a versão antiga, inclusive com comprovantes removidos nesta versão. Consultas e backup ainda podem ler esses arquivos; preserve uma cópia independente usando `backup` em destino novo e use essa cópia para edição. A operação não apaga aliases ou cópias antigas. Antes de publicar uma atualização, o escritor compara os bytes (ou a ausência) do catálogo com a leitura original e recusa alterações externas detectadas, inclusive criação ou remoção durante a operação. O temporário é limpo e a versão externa é preservada. A conferência não é uma comparação e troca atômica: a trava não coordena versões antigas, edição manual do JSON ou sincronização em rede, e o diretório deve permanecer confiável.
+Os comandos de escrita (`add`, `edit`, `remove`, `attach`, `detach`) usam uma trava no diretório ao lado do JSON para não sobrescrever atualizações de outro terminal. Se o catálogo estiver em uso, o comando falha sem gravar; aguarde e tente de novo. Consultas e exportações não exigem a trava; se uma substituição concorrente invalidar os metadados do descritor durante a leitura, repita o comando. Use um único caminho para o catálogo, em disco local. Edições e a simulação de remoção recusam segmentos de caminho `..` antes da normalização: um diretório anterior inexistente ou um link simbólico poderia redirecionar a gravação a outro catálogo. Indique o caminho direto do arquivo; consultas e backup mantêm o comportamento anterior. A validação para edição e as operações de escrita recusam catálogos com múltiplos links físicos (hard links): substituir apenas um nome deixaria o outro com a versão antiga, inclusive com comprovantes removidos nesta versão. Consultas e backup ainda podem ler esses arquivos; preserve uma cópia independente usando `backup` em destino novo e use essa cópia para edição. A operação não apaga aliases ou cópias antigas. Antes de publicar uma atualização, o escritor compara os bytes (ou a ausência) do catálogo com a leitura original e recusa alterações externas detectadas, inclusive criação ou remoção durante a operação. O temporário é limpo e a versão externa é preservada. A conferência não é uma comparação e troca atômica: a trava não coordena versões antigas, edição manual do JSON ou sincronização em rede, e o diretório deve permanecer confiável.
 
 Se o processo for interrompido à força, a pasta vazia `compras.json.lock` (ou `<caminho-do-catálogo>.lock`) pode permanecer. Só remova essa pasta depois de confirmar que nenhum processo está usando o catálogo. Preserve o arquivo JSON.
 
@@ -333,6 +366,10 @@ O segundo comando verifica duas compilações do ZIP, manifesto SHA-256 e fluxo 
 cadastro, anexo, backup e recuperação no pacote extraído. O empacotador recusa
 arquivos não regulares, links simbólicos, múltiplos links físicos e alterações
 detectadas por comparação de identidade e metadados no início e fim da leitura.
+Cada fonte está limitada a 2.000.000 bytes; todo o conjunto é reconferido
+antes de publicar o ZIP temporário completo, com CRC verificado. A publicação
+usa link físico exclusivo, não substitui o destino e exige suporte a links
+físicos no sistema de arquivos do destino.
 Essas verificações não bloqueiam escritores externos nem garantem um snapshot
 atômico do projeto; use diretórios de trabalho confiáveis. O terceiro mede a
 mediana de cinco amostras após aquecimento, incluindo leitura, resumo e CSV com
@@ -419,6 +456,24 @@ Para uma consulta retrospectiva, acrescente `--only-purchased` a `list`,
 `expiring`, `summary` ou `export-csv`. A consulta exclui compras posteriores
 à data de referência, mas inclui as feitas no próprio dia. Sem essa opção,
 as compras futuras continuam sendo exibidas de acordo com os demais filtros.
+
+Use `--expires-between INICIO FIM` em `list`, `expiring`, `summary` ou
+`export-csv` para selecionar uma faixa de datas de vencimento, inclusive
+nas duas extremidades, no formato AAAA-MM-DD. As datas são civis UTC.
+A faixa é uma seleção adicional: não redefine a classificação por status
+nem a janela de `expiring`; combine com `--within-days` ou o número de
+dias de `expiring` quando necessário.
+
+```sh
+node src/cli.js list all --expires-between 2026-12-31 2027-01-31 --as-of 2026-12-31
+node src/cli.js summary --expires-between 2026-12-31 2027-01-31 --somente-contagens --json
+node src/cli.js expiring 60 --expires-between 2026-12-31 2027-01-31 --as-of 2026-12-31 --by-day-json
+```
+
+Intervalo invertido, data inválida e opção repetida são recusados sem
+escrever no catálogo. A API JavaScript usa a opção
+`expiresBetween: ['2026-12-31', '2027-01-31']` nos três relatórios.
+Uma faixa de um único dia também é válida.
 
 A consulta usa os cadastros atuais, não restaura o histórico de edições.
 O JSON não é alterado, e o CSV não inclui notas de comprovantes.

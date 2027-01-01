@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { pathToFileURL } from 'node:url';
 import { addPurchase, updatePurchase, listWarranties, removePurchase, summarizeWarranties,
-  getWarranty, parseCalendarDate, parsePurchaseId, WARRANTY_STATUSES } from './catalog.js';
+  summarizeReceiptCoverage, getWarranty, parseCalendarDate, parsePurchaseId, WARRANTY_STATUSES } from './catalog.js';
 import { loadCatalog, updateCatalog, validateStoredCatalog, backupCatalog, previewCatalogUpdate } from './storage.js';
 import { exportWarrantiesCsv } from './export.js';
 import { readReceipt, extractReceipt } from './receipt.js';
@@ -14,7 +14,7 @@ const HELP = [
   '  node src/cli.js show ID [--as-of AAAA-MM-DD] [--json]',
   '  node src/cli.js edit ID CAMPO VALOR [CAMPO VALOR ...]',
   '  node src/cli.js expiring [DIAS] [BUSCA] [--as-of AAAA-MM-DD] [--by-day|--by-day-json]',
-  '  node src/cli.js summary [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--json] [--sem-valor] [--somente-contagens]',
+  '  node src/cli.js summary [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--json] [--sem-valor] [--somente-contagens] [--by-month-json] [--receipt-coverage-json]',
   '  node src/cli.js export-csv [STATUS] [BUSCA] [--as-of AAAA-MM-DD] [--within-days DIAS] [--sem-vendedor] [--sem-valor]',
   '  node src/cli.js remove ID [--simular]',
   '  node src/cli.js validate',
@@ -23,6 +23,7 @@ const HELP = [
   '  node src/cli.js extract-receipt ID DESTINO',
   '  node src/cli.js detach ID',
   '',
+  'Use --expires-between INICIO FIM (AAAA-MM-DD, inclusive) em list, expiring, summary ou export-csv.',
   'Use --only-purchased em list, expiring, summary ou export-csv para excluir compras posteriores à data de referência.',
   'Use -- antes de uma busca que comece com --, após as opções de consulta.',
   'Os dados são locais. Não cole dados reais ou pessoais em repositórios.',
@@ -37,20 +38,33 @@ function parseInteger(value, label) {
   return parsed;
 }
 
-function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allowJson = false, allowCsvColumns = false, allowOmitPrice = allowCsvColumns, allowOnlyPurchased = false, allowCountsOnly = false } = {}) {
+function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allowJson = false, allowCsvColumns = false, allowOmitPrice = allowCsvColumns, allowOnlyPurchased = false, allowCountsOnly = false, allowByMonth = false, allowReceiptCoverage = false } = {}) {
   let today;
   let byDay;
   let withinDays;
+  let expiresBetween;
   let json = false;
   let omitSeller = false;
   let omitPrice = false;
   let onlyPurchased = false;
   let countsOnly = false;
+  let byMonth = false;
+  let receiptCoverage = false;
   const positionals = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--') {
       positionals.push(...args.slice(i + 1));
       break;
+    }
+    if (allowOnlyPurchased && args[i] === '--expires-between') {
+      if (expiresBetween !== undefined || i + 2 >= args.length) {
+        throw new RangeError('Use --expires-between INICIO FIM uma única vez');
+      }
+      expiresBetween = [args[++i], args[++i]];
+      if (parseCalendarDate(expiresBetween[0]) > parseCalendarDate(expiresBetween[1])) {
+        throw new RangeError('intervalo de vencimento invertido');
+      }
+      continue;
     }
     if (allowOnlyPurchased && args[i] === '--only-purchased') {
       if (onlyPurchased) throw new RangeError('Use --only-purchased uma única vez');
@@ -60,6 +74,16 @@ function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allo
     if (allowByDay && (args[i] === '--by-day' || args[i] === '--by-day-json')) {
       if (byDay) throw new RangeError('Escolha --by-day ou --by-day-json uma única vez');
       byDay = args[i];
+      continue;
+    }
+    if (allowReceiptCoverage && args[i] === '--receipt-coverage-json') {
+      if (receiptCoverage) throw new RangeError('Use --receipt-coverage-json uma única vez');
+      receiptCoverage = true;
+      continue;
+    }
+    if (allowByMonth && args[i] === '--by-month-json') {
+      if (byMonth) throw new RangeError('Use --by-month-json uma única vez');
+      byMonth = true;
       continue;
     }
     if (allowCountsOnly && args[i] === '--somente-contagens') {
@@ -101,7 +125,7 @@ function readQueryArgs(args, { allowByDay = false, allowWithinDays = false, allo
     }
     today = parseCalendarDate(args[++i]);
   }
-  return { positionals, today, byDay, withinDays, json, omitSeller, omitPrice, onlyPurchased, countsOnly };
+  return { positionals, today, byDay, withinDays, json, omitSeller, omitPrice, onlyPurchased, countsOnly, expiresBetween, byMonth, receiptCoverage };
 }
 
 function formatMoney(cents) {
@@ -145,6 +169,24 @@ function displayExpirationsByDay(items, format) {
   for (const [date, count] of counts) {
     console.log(date + ' | ' + count + (count === 1 ? ' garantia' : ' garantias'));
   }
+}
+
+// The input is already validated, filtered and sorted chronologically.
+function summarizeByMonth(items) {
+  const months = new Map();
+  for (const item of items) {
+    // Remove the day rather than truncating to seven characters, preserving legacy extended years.
+    const mes = item.expiresAt.slice(0, -3);
+    if (!months.has(mes)) months.set(mes, { mes, total: 0, active: 0, expiring: 0, expired: 0 });
+    const counts = months.get(mes);
+    counts.total++;
+    if (item.status === 'expired') counts.expired++;
+    else {
+      counts.active++;
+      if (item.status === 'expiring') counts.expiring++;
+    }
+  }
+  return [...months.values()];
 }
 
 function displaySummary(summary) {
@@ -299,18 +341,23 @@ export async function run(args) {
     case 'list':
     case 'export-csv':
     case 'summary': {
-      const { positionals, today, withinDays, json, omitSeller, omitPrice, onlyPurchased, countsOnly } = readQueryArgs(rest, {
+      const { positionals, today, withinDays, json, omitSeller, omitPrice, onlyPurchased, countsOnly, expiresBetween, byMonth, receiptCoverage } = readQueryArgs(rest, {
         allowWithinDays: true, allowJson: command === 'summary', allowCsvColumns: command === 'export-csv', allowOmitPrice: command !== 'list',
-        allowOnlyPurchased: true, allowCountsOnly: command === 'summary',
+        allowOnlyPurchased: true, allowCountsOnly: command === 'summary', allowByMonth: command === 'summary', allowReceiptCoverage: command === 'summary',
       });
       if (positionals.length > 2 || (command !== 'list' && positionals.length &&
           !WARRANTY_STATUSES.includes(positionals[0]))) {
         throw new RangeError('uso: ' + command + ' [status] [busca] [--as-of AAAA-MM-DD] [--within-days DIAS]');
       }
-      const options = { status: positionals[0] || 'all', query: positionals[1] || '', today, withinDays, onlyPurchased };
+      if ((byMonth || receiptCoverage) && (json || omitPrice || countsOnly || (byMonth && receiptCoverage))) {
+        throw new RangeError('o resumo agregado já fornece somente contagens em JSON; não combine formatos');
+      }
+      const options = { status: positionals[0] || 'all', query: positionals[1] || '', today, withinDays, onlyPurchased, expiresBetween };
       const catalog = await loadCatalog();
       if (command === 'list') display(listWarranties(catalog, options));
       else if (command === 'export-csv') process.stdout.write(exportWarrantiesCsv(catalog, { ...options, omitSeller, omitPrice }));
+      else if (byMonth) console.log(JSON.stringify(summarizeByMonth(listWarranties(catalog, options))));
+      else if (receiptCoverage) console.log(JSON.stringify(summarizeReceiptCoverage(catalog, options)));
       else {
         const result = summarizeWarranties(catalog, today, options);
         // Explicit allowlist: future summary details must not leak into counts-only output.
@@ -323,7 +370,7 @@ export async function run(args) {
       return;
     }
     case 'expiring': {
-      const { positionals, today, byDay, onlyPurchased } = readQueryArgs(rest, { allowByDay: true, allowOnlyPurchased: true });
+      const { positionals, today, byDay, onlyPurchased, expiresBetween } = readQueryArgs(rest, { allowByDay: true, allowOnlyPurchased: true });
       if (positionals.length > 2) {
         throw new RangeError('uso: expiring [dias] [busca] [--as-of AAAA-MM-DD] [--by-day|--by-day-json]');
       }
@@ -332,7 +379,7 @@ export async function run(args) {
         status: 'expiring',
         query: positionals[1] ?? '',
         withinDays,
-        today, onlyPurchased,
+        today, onlyPurchased, expiresBetween,
       });
       if (byDay) displayExpirationsByDay(items, byDay);
       else display(items);
