@@ -82,6 +82,59 @@ with TemporaryDirectory() as folder:
                 raise AssertionError("packaging accepted a changed source")
         assert changed and not destination.exists()
         source.write_bytes(initial)
+    # Oversized and changed-after-read sources must never publish a package.
+    source.write_bytes(b"x" * 2_000_000)
+    boundary = base / "boundary.zip"
+    module.build(boundary)
+    with ZipFile(boundary) as archive:
+        assert len(archive.read("README.md")) == 2_000_000
+    source.write_bytes(b"x" * 2_000_001)
+    oversized = base / "oversized.zip"
+    attempt = subprocess.run([sys.executable, str(checkout / "scripts/package.py"), str(oversized)],
+                             capture_output=True, timeout=15)
+    assert attempt.returncode != 0 and not oversized.exists(), "oversized source published"
+    source.write_bytes(initial)
+    real_read = module.read_source
+    mutated = False
+    def change_previous(path):
+        global mutated
+        data = real_read(path)
+        if path.name == "package.json":
+            source.write_bytes(initial + b" changed after read")
+            mutated = True
+        return data
+    target = base / "late-change.zip"
+    with patch.object(module, "read_source", side_effect=change_previous):
+        try:
+            module.build(target)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("packaging accepted a previously read source changed")
+    assert mutated and not target.exists()
+    source.write_bytes(initial)
+    # An existing destination remains untouched even after archive construction.
+    existing = base / "existing.zip"
+    existing.write_bytes(b"previous")
+    try:
+        module.build(existing)
+    except FileExistsError:
+        pass
+    else:
+        raise AssertionError("packaging overwrote destination")
+    assert existing.read_bytes() == b"previous"
+    assert not list(base.glob(".warranty-package-*.tmp"))
+    # Simulate a failure mid-archive; no partial package may be published.
+    interrupted = base / "interrupted.zip"
+    with patch.object(module.ZipFile, "writestr", side_effect=OSError("simulated write failure")):
+        try:
+            module.build(interrupted)
+        except OSError:
+            pass
+        else:
+            raise AssertionError("packaging ignored write failure")
+    assert not interrupted.exists()
+    assert not list(base.glob(".warranty-package-*.tmp"))
     catalog, backup = base / "catalog.json", base / "backup.json"
     receipt, recovered = base / "receipt.bin", base / "restored.bin"
     receipt.write_bytes(b"fictional receipt\x00\xff")
@@ -93,6 +146,17 @@ with TemporaryDirectory() as folder:
     cli("attach", "sample", receipt)
     original = catalog.read_bytes()
     assert json.loads(cli("summary", "--as-of", "2026-12-01", "--json", "--somente-contagens")) == {"total": 1, "active": 1, "expiring": 1, "expired": 0}
+    assert json.loads(cli("summary", "--as-of", "2026-12-01", "--json",
+                          "--expires-between", "2026-12-31", "2026-12-31"))["total"] == 1
+    assert json.loads(cli("summary", "--as-of", "2026-12-01", "--json",
+                          "--expires-between", "2027-01-01", "2027-01-01"))["total"] == 0
+    assert json.loads(cli("summary", "--as-of", "2026-12-01", "--by-month-json")) == [
+        {"mes": "2026-12", "total": 1, "active": 1, "expiring": 1, "expired": 0}]
+    assert json.loads(cli("summary", "--as-of", "2026-12-01", "--receipt-coverage-json")) == {
+        "total": 1, "attached": 1, "missing": 0, "byStatus": {
+            "expired": {"attached": 0, "missing": 0},
+            "expiring": {"attached": 1, "missing": 0},
+            "valid": {"attached": 0, "missing": 0}}}
     assert catalog.read_bytes() == original
     ambiguous = original.replace(b'"priceCents": 100', b'"priceCents": 200, "priceCents": 100')
     assert ambiguous != original

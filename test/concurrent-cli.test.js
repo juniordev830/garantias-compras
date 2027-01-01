@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdtemp, readFile, rm, mkdir, symlink } from 'node:fs/promises';
+import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { loadCatalog, updateCatalog } from '../src/storage.js';
 import { addPurchase } from '../src/catalog.js';
@@ -94,5 +94,47 @@ test('uma mutação inválida libera a trava sem mudar o catálogo', async () =>
     assert.equal(await readFile(file, 'utf8'), before);
     await cli('remove', 'existente');
     assert.deepEqual(await loadCatalog(file), []);
+  });
+});
+
+test('CLI recusa segmentos .. antes de normalizar caminho de mutação e simulação', async () => {
+  await withCatalog(async (file, cli) => {
+    await cli(...args('existente'));
+    const before = await readFile(file, 'utf8');
+    const alias = file.replace(/catalog\.json$/, 'ausente/../catalog.json');
+    const invoke = (...command) => exec(process.execPath, ['src/cli.js', ...command], {
+      env: { ...process.env, GX_WARRANTY_CATALOG: alias },
+      timeout: 10_000,
+    });
+    for (const command of [args('novo'), ['edit', 'existente', 'seller', 'Outra'],
+      ['remove', 'existente'], ['remove', 'existente', '--simular']]) {
+      await assert.rejects(invoke(...command), { stderr: /segmentos \.\./ });
+      assert.equal(await readFile(file, 'utf8'), before);
+    }
+    await cli(...args('novo'));
+    assert.equal((await loadCatalog(file)).length, 2);
+  });
+});
+
+test('CLI recusa travessia de pai por link simbólico sem alterar nenhum catálogo', { skip: process.platform === 'win32' }, async () => {
+  await withCatalog(async (file, cli) => {
+    await cli(...args('existente'));
+    const base = dirname(file);
+    const before = await readFile(file);
+    const other = join(base, 'outra');
+    const nested = join(other, 'filha');
+    await mkdir(nested, { recursive: true });
+    await symlink(nested, join(base, 'atalho'), 'dir');
+    const otherCatalog = join(other, 'catalog.json');
+    await exec(process.execPath, ['src/cli.js', ...args('outro')], {
+      env: { ...process.env, GX_WARRANTY_CATALOG: otherCatalog }, timeout: 10_000,
+    });
+    const otherBefore = await readFile(otherCatalog);
+    await assert.rejects(exec(process.execPath, ['src/cli.js', 'remove', 'existente'], {
+      env: { ...process.env, GX_WARRANTY_CATALOG: base + '/atalho/../catalog.json' },
+      timeout: 10_000,
+    }), { stderr: /segmentos \.\./ });
+    assert.deepEqual(await readFile(file), before);
+    assert.deepEqual(await readFile(otherCatalog), otherBefore);
   });
 });

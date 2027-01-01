@@ -155,8 +155,8 @@ function searchText(value) {
   return value.normalize('NFC').toLocaleLowerCase('pt-BR');
 }
 
-export function listWarranties(entries, options = {}) {
-  const { today = new Date(), status = 'all', query = '', withinDays = 30, onlyPurchased = false } = options;
+function selectWarranties(entries, options = {}, includeReceiptPresence = false) {
+  const { today = new Date(), status = 'all', query = '', withinDays = 30, onlyPurchased = false, expiresBetween } = options;
   if (!WARRANTY_STATUSES.includes(status)) {
     throw new RangeError('filtro de status inválido');
   }
@@ -167,27 +167,60 @@ export function listWarranties(entries, options = {}) {
     throw new RangeError('janela de vencimento inválida');
   }
   const search = searchText(query.trim());
-  const catalog = validateCatalog(entries);
   const currentDay = referenceDay(today);
+  let expiryBounds;
+  if (expiresBetween !== undefined) {
+    if (!Array.isArray(expiresBetween) || expiresBetween.length !== 2) {
+      throw new RangeError('intervalo de vencimento exige duas datas');
+    }
+    const start = parseCalendarDate(expiresBetween[0]);
+    const end = parseCalendarDate(expiresBetween[1]);
+    if (start > end) throw new RangeError('intervalo de vencimento invertido');
+    const dayMilliseconds = 86_400_000;
+    expiryBounds = [(start - currentDay) / dayMilliseconds, (end - currentDay) / dayMilliseconds];
+  }
+  const catalog = validateCatalog(entries);
   return catalog
     .filter((item) => !onlyPurchased || parseCalendarDate(item.purchaseDate) <= currentDay)
     .map((item) => {
       const result = describeWarranty(item, currentDay);
       return {
         ...result,
+        ...(includeReceiptPresence ? { hasReceipt: item.receiptAttachment !== undefined } : {}),
         status: result.remainingDays < 0
           ? 'expired'
           : result.remainingDays <= withinDays ? 'expiring' : 'valid',
       };
     })
+    .filter((item) => !expiryBounds ||
+      (item.remainingDays >= expiryBounds[0] && item.remainingDays <= expiryBounds[1]))
     .filter((item) => status === 'all' || item.status === status)
     .filter((item) => !search || [item.product, item.seller, item.id]
       .some((field) => searchText(field).includes(search)))
     .sort((a, b) => a.remainingDays - b.remainingDays || a.id.localeCompare(b.id));
 }
 
-export function summarizeWarranties(entries, today = new Date(), { status, query, withinDays, onlyPurchased } = {}) {
-  const items = listWarranties(entries, { today, status, query, withinDays, onlyPurchased });
+export function listWarranties(entries, options = {}) {
+  return selectWarranties(entries, options);
+}
+
+// Return counts only: the attachment itself is never part of the report.
+export function summarizeReceiptCoverage(entries, options = {}) {
+  const items = selectWarranties(entries, options, true);
+  const byStatus = Object.fromEntries(['expired', 'expiring', 'valid'].map(
+    (status) => [status, { attached: 0, missing: 0 }],
+  ));
+  let attached = 0;
+  for (const item of items) {
+    const key = item.hasReceipt ? 'attached' : 'missing';
+    byStatus[item.status][key]++;
+    if (item.hasReceipt) attached++;
+  }
+  return { total: items.length, attached, missing: items.length - attached, byStatus };
+}
+
+export function summarizeWarranties(entries, today = new Date(), { status, query, withinDays, onlyPurchased, expiresBetween } = {}) {
+  const items = listWarranties(entries, { today, status, query, withinDays, onlyPurchased, expiresBetween });
   const count = (status) => items.filter((item) => item.status === status).length;
   return {
     total: items.length,

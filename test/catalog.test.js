@@ -168,3 +168,27 @@ test('rejects missing positions in a programmatically constructed catalog', () =
   assert.equal(1 in sparse, false);
   assert.equal(sparse[2].priceCents, base.priceCents);
 });
+
+test('expiration interval is inclusive and intersects status, search and purchase cutoff', () => {
+  const entries = [
+    item({ id: 'prior', purchaseDate: '2026-12-29', warrantyDays: 0 }),
+    item({ id: 'start', purchaseDate: '2026-12-30', warrantyDays: 1 }),
+    item({ id: 'end', purchaseDate: '2026-12-30', warrantyDays: 3 }),
+    item({ id: 'future-purchase', purchaseDate: '2027-01-02', warrantyDays: 0 }),
+    item({ id: 'after', purchaseDate: '2026-12-31', warrantyDays: 3 }),
+  ];
+  const options = { today: new Date('2026-12-31T23:59:00Z'), expiresBetween: ['2026-12-31', '2027-01-02'], status: 'expiring', query: 'BICICLETA', onlyPurchased: true };
+  assert.deepEqual(listWarranties(entries, options).map(x => x.id), ['start', 'end']);
+  assert.equal(summarizeWarranties(entries, options.today, options).total, 2);
+  const csv = exportWarrantiesCsv(entries, options);
+  assert.match(csv, /"start"/);
+  assert.match(csv, /"end"/);
+  assert.doesNotMatch(csv, /"prior"|"future-purchase"|"after"/);
+  for (const expiresBetween of [null, [], ['2026-02-30', '2027-01-02'], ['2027-01-03', '2027-01-02'], ['2026-12-31']]) {
+    assert.throws(() => listWarranties([], { ...options, expiresBetween }), RangeError);
+  }
+  // Legacy catalog with an extended-year expiration must not be included in year 9999.
+  const legacy = item({ purchaseDate: '9999-12-31', warrantyDays: 1 });
+  assert.deepEqual(listWarranties([legacy], { today: new Date('9999-12-31T00:00:00Z'),
+    expiresBetween: ['9999-12-31', '9999-12-31'] }), []);
+});

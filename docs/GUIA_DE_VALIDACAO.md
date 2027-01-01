@@ -41,7 +41,9 @@ catálogo ausente ou corrompido e links no componente final. O backup não
 substitui o arquivo original. Em POSIX, arquivos novos usam 0600; catálogos
 e cópias antigas devem ter suas permissões revisadas pelo proprietário.
 O armazenamento permanece em claro. Execute também
-`python3 scripts/verify-package.py` para validar o candidato isolado, incluindo recusa de links e alterações detectadas nas fontes fictícias durante a leitura, e
+`python3 scripts/verify-package.py` para validar o candidato isolado, incluindo recusa de links, limite de 2.000.000 bytes por fonte, alterações
+detectadas nas fontes fictícias durante e depois da leitura, preservação de
+destino existente e verificação CRC, e
 `node scripts/benchmark.mjs` para obter medições locais.
 
 
@@ -62,3 +64,11 @@ resultado serializado excederia 1 MB. A prévia não garante escrita futura.
 Verifique também campos JSON duplicados na raiz, nas compras e em objetos aninhados, inclusive nomes equivalentes após decodificar escapes Unicode: validação, consultas, exportações e alterações devem falhar sem modificar bytes ou divulgar valores, e o backup validado não deve criar arquivo.
 
 Teste leituras com uma alteração externa de mesmo tamanho depois de obter bytes do descritor, determinando um mtime diferente. Consulta, validação, backup, atualização e leitura de comprovante devem recusar a leitura, sem publicar cópia, alterar a versão externa ou deixar temporários/travas.
+
+
+## Recorte inclusivo por vencimento
+
+`node --test --test-name-pattern="expiration interval" test/catalog.test.js test/cli.test.js`
+verifica os limites do intervalo, virada de ano, interseção com os demais filtros,
+consistência entre CLI, resumo, CSV e agrupamento por dia, preservação dos bytes
+e recusa de datas inválidas, intervalos invertidos e argumentos repetidos.
